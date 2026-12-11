@@ -1,0 +1,11 @@
+[theme]
+primaryColor = "#0f8a6c"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
+
+[server]
+maxUploadSize = 2048

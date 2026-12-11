@@ -1,0 +1,4 @@
+{
+  "_comment": "Mốc highlight do người gán nhãn, đơn vị giây. Thêm clip thật: \"ten_clip.mp4\": [[start, end], ...]",
+  "synthetic_demo.mp4": [[15.0, 21.0], [40.0, 46.0]]
+}

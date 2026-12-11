@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.cache/
+.pytest_cache/
+outputs/
+data/raw/
+data/tvsum50/
+*.tgz
+# Slide bài giảng của giảng viên – không phân phối lại
+Slide CS232/
+# Dữ liệu TVSum (giấy phép không cho phân phối lại)
+data/

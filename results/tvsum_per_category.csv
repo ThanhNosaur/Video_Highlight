@@ -1,0 +1,11 @@
+,Random,Human (leave-one-out),Audio-only (heuristic),Video-only (heuristic),Fusion 0.5/0.5 (heuristic),Fusion w tuned-CV (heuristic),Learned GBM – Audio feats,Learned GBM – Video feats,Learned Ridge – Audio+Video,Learned GBM – Audio+Video
+BK – Bee Keeping,0.1656,0.2420,0.1721,0.2346,0.2518,0.2334,0.1284,0.1780,0.2119,0.1904
+BT – Attempting Bike Tricks,0.1606,0.3152,0.2031,0.3134,0.2882,0.3148,0.1326,0.2551,0.2956,0.2411
+DS – Dog Show,0.1523,0.2328,0.1751,0.2269,0.2125,0.2269,0.1718,0.1722,0.2159,0.1911
+FM – Flash Mob Gathering,0.1516,0.2435,0.1180,0.1855,0.1705,0.1785,0.1482,0.1632,0.1745,0.1637
+GA – Grooming an Animal,0.1657,0.2698,0.1621,0.2456,0.2606,0.2416,0.1417,0.1854,0.2108,0.2007
+MS – Making Sandwich,0.1412,0.2572,0.1107,0.2022,0.1672,0.2074,0.1435,0.1605,0.2137,0.1876
+PK – Parkour,0.1553,0.2257,0.1709,0.1900,0.2221,0.1781,0.1647,0.1747,0.1658,0.1648
+PR – Parade,0.1398,0.2418,0.1819,0.1734,0.1803,0.1639,0.1434,0.1685,0.1545,0.1637
+VT – Changing Vehicle Tire,0.1420,0.2734,0.0915,0.1586,0.1324,0.1587,0.1463,0.1653,0.2017,0.2056
+VU – Getting Vehicle Unstuck,0.1624,0.2463,0.1601,0.1700,0.1885,0.1629,0.1486,0.1714,0.1422,0.1805

@@ -1,0 +1,4 @@
+video,config,w_audio,precision,recall,f1,iou,highlight_s,compression_ratio
+synthetic_demo.mp4,Audio-only,1.0000,0.9508,0.9667,0.9587,0.9206,12.2000,4.9180
+synthetic_demo.mp4,Video-only,0.0000,0.9508,0.9667,0.9587,0.9206,12.2000,4.9180
+synthetic_demo.mp4,Multimodal Fusion,0.3000,0.9508,0.9667,0.9587,0.9206,12.2000,4.9180
