@@ -4,6 +4,8 @@ Chạy:  streamlit run app.py
 """
 from __future__ import annotations
 
+import hashlib
+import os
 import shutil
 import sys
 import time
@@ -19,10 +21,10 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from src.audio_analyzer import load_audio, mel_spectrogram_db  # noqa: E402
-from src.fusion_cutter import cut_and_concat, mask_to_segments, select_by_knapsack, shot_segments  # noqa: E402
-from src.fusion_cutter import select_by_peaks  # noqa: E402
+from src.fusion_cutter import cut_and_concat  # noqa: E402
 from src.learned_fusion import build_features, load_model, predict_score  # noqa: E402
-from src.pipeline import PRESETS, HighlightParams, analyze, file_fingerprint, fused_score, preset_params  # noqa: E402
+from src.pipeline import (PRESETS, HighlightParams, analyze, file_fingerprint, fused_score,  # noqa: E402
+                          preset_params, select_highlights)
 from src.utils import fmt_time, probe_video, smooth  # noqa: E402
 from src.video_analyzer import extract_keyframe  # noqa: E402
 
@@ -43,6 +45,30 @@ def list_local_videos() -> list[Path]:
         if base.exists():
             found += [p for p in base.rglob("*") if p.suffix.lower() in VIDEO_EXT]
     return sorted(found, key=lambda p: (p.parent.name, p.name))
+
+
+def save_upload(up) -> Path:
+    """Lưu file tải lên theo hash nội dung, để hai file khác nhau nhưng trùng tên không bị nhầm lẫn."""
+    saved = st.session_state.get("upload")
+    if saved and saved[0] == up.file_id and saved[1].exists():      # rerun: không hash lại
+        return saved[1]
+    up.seek(0)
+    digest = hashlib.file_digest(up, "sha1").hexdigest()[:16]
+    dest = UPLOAD_DIR / digest / Path(up.name).name
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".part")
+        up.seek(0)
+        with open(tmp, "wb") as f:
+            shutil.copyfileobj(up, f)
+        os.replace(tmp, dest)
+    st.session_state["upload"] = (up.file_id, dest)
+    return dest
+
+
+def drop_video_link():
+    """Người dùng tự chọn video ở thanh bên -> bỏ ?video=... để lựa chọn mới có hiệu lực."""
+    st.query_params.pop("video", None)
 
 
 @st.cache_resource(show_spinner=False)
@@ -80,21 +106,19 @@ def run_analysis(path: str):
 st.sidebar.title("🎬 Video Highlight AI")
 st.sidebar.caption("CS232 – Tính toán Đa phương tiện · UIT")
 
-src_mode = st.sidebar.radio("Nguồn video", ["Tải lên", "Có sẵn trong máy"], horizontal=True)
+src_mode = st.sidebar.radio("Nguồn video", ["Tải lên", "Có sẵn trong máy"], horizontal=True,
+                            on_change=drop_video_link)
 video_path: str | None = None
 if src_mode == "Tải lên":
-    up = st.sidebar.file_uploader("Chọn video (.mp4, .mkv, .mov…)", type=[e[1:] for e in VIDEO_EXT])
+    up = st.sidebar.file_uploader("Chọn video (.mp4, .mkv, .mov…)", type=[e[1:] for e in VIDEO_EXT],
+                                  on_change=drop_video_link)
     if up is not None:
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        dest = UPLOAD_DIR / up.name
-        if not dest.exists() or dest.stat().st_size != up.size:
-            with open(dest, "wb") as f:
-                shutil.copyfileobj(up, f)
-        video_path = str(dest)
+        video_path = str(save_upload(up))
 else:
     vids = list_local_videos()
     if vids:
-        choice = st.sidebar.selectbox("Video", vids, format_func=lambda p: f"{p.parent.name}/{p.name}")
+        choice = st.sidebar.selectbox("Video", vids, format_func=lambda p: f"{p.parent.name}/{p.name}",
+                                      on_change=drop_video_link)
         video_path = str(choice)
     else:
         st.sidebar.info("Chưa có video trong sample_data/ hoặc data/. "
@@ -158,7 +182,11 @@ if not video_path:
     st.info("⬅️ Chọn hoặc tải lên một video ở thanh bên để bắt đầu.")
     st.stop()
 
-info = probe_video(video_path)
+try:
+    info = probe_video(video_path)
+except (RuntimeError, ValueError) as e:
+    st.error(f"Không đọc được video: {e}")
+    st.stop()
 m = st.columns(5)
 m[0].metric("Thời lượng", fmt_time(info["duration"]))
 m[1].metric("Độ phân giải", f"{info['width']}×{info['height']}")
@@ -172,7 +200,13 @@ if st.session_state.get("analysis_fp") != fp and not auto_analyze:
         st.video(video_path)
     if not st.button("🚀 Phân tích video", type="primary"):
         st.stop()
-analysis = run_analysis(video_path)
+try:
+    analysis = run_analysis(video_path)
+except RuntimeError as e:
+    st.error(f"Không đọc được video: {e}")
+    st.stop()
+if analysis.warning:
+    st.warning(analysis.warning)
 if not analysis.audio.get("has_audio", True):
     st.warning("Video không có âm thanh → chỉ dùng nhánh Hình ảnh.")
 
@@ -184,19 +218,19 @@ if use_learned:
     score = predict_score(model_bundle["model"], X, hop, sigma)
 else:
     score = fused_score(analysis, params)
-if params.mode == "knapsack":
-    shots = shot_segments(analysis.video["cut_times"], analysis.duration)
-    segments = mask_to_segments(select_by_knapsack(score, hop, shots, budget), score, hop)
-else:
-    segments = select_by_peaks(score, hop, analysis.duration, target, pre_pad, post_pad, min_dist, min_score)
+_, segments = select_highlights(analysis, params, score)
 segments = sorted(segments, key=lambda s: s.start)
+render_key = (fp, tuple((float(s.start), float(s.end)) for s in segments))   # video + các đoạn đang chọn
 total = sum(s.duration for s in segments)
 
 k = st.columns(4)
 k[0].metric("Số pha highlight", len(segments))
 k[1].metric("Tổng thời lượng", fmt_time(total))
-k[2].metric("Tỷ lệ nén thời gian", f"×{analysis.duration / max(total, 1e-6):.1f}")
+k[2].metric("Tỷ lệ nén thời gian", f"×{analysis.duration / total:.1f}" if total else "—")
 k[3].metric("Số lần chuyển cảnh", int(np.sum(analysis.video["cuts"])))
+
+if not segments:
+    st.info("Không tìm thấy đoạn highlight nào đạt điều kiện. Thử giảm ngưỡng điểm hoặc tăng thời lượng giữ lại.")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📈 Biểu đồ độ gay cấn", "🎬 Highlight", "🔬 Đặc trưng chi tiết", "ℹ️ Cách hoạt động"])
 
@@ -255,10 +289,12 @@ with tab2:
         with st.spinner(f"Đang encode {len(segments)} đoạn (H.264 + AAC, fade 0.4 s)…"):
             t0 = time.perf_counter()
             cut_and_concat(video_path, segments, out)
-            st.session_state["rendered"] = (str(out), time.perf_counter() - t0)
+            st.session_state["rendered"] = (str(out), time.perf_counter() - t0, render_key)
     rendered = st.session_state.get("rendered")
-    if rendered and Path(rendered[0]).exists():
-        out, el = rendered
+    if rendered and rendered[2] != render_key:
+        st.info("Các đoạn được chọn đã thay đổi so với video đã xuất. Bấm **Cắt & ghép** để xuất lại.")
+    elif rendered and Path(rendered[0]).exists():
+        out, el, _ = rendered
         oi = probe_video(out)
         st.success(f"Xong trong {el:.1f}s · {fmt_time(oi['duration'])} · {oi['size_bytes']/1e6:.1f} MB "
                    f"(gốc {info['size_bytes']/1e6:.1f} MB)")

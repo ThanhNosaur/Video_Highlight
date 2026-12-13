@@ -1,6 +1,9 @@
 """Sinh video giả lập có "pha gay cấn" biết trước để kiểm thử pipeline.
 
-Kịch bản mặc định (30 s):
+Chạy `python -m src.synthetic [file.mp4]` để tạo video demo 60 s (pha gay cấn ở 15–21 s và 40–46 s, khớp với
+sample_data/ground_truth.json).
+
+Kịch bản mặc định của `make_synthetic_video` (30 s, dùng cho test):
   0–12 s : cảnh tĩnh, âm thanh nền nhỏ (tiếng ù 150 Hz)
   12–18 s: HIGHLIGHT – vật thể chạy nhanh, chuyển cảnh mỗi giây, tiếng ồn lớn tần số cao (hò reo)
   18–30 s: cảnh tĩnh khác, âm thanh nền nhỏ
@@ -15,7 +18,10 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import butter, sosfilt
 
-from .utils import run_cmd
+from .utils import run_cmd, setup_console
+
+DEMO_DURATION = 60.0
+DEMO_HIGHLIGHTS = [(15.0, 21.0), (40.0, 46.0)]      # phải khớp sample_data/ground_truth.json
 
 
 def _texture(h, w, seed, base_color):
@@ -97,5 +103,7 @@ def make_synthetic_video(
 
 if __name__ == "__main__":
     import sys
-    p = make_synthetic_video(sys.argv[1] if len(sys.argv) > 1 else "sample_data/synthetic_demo.mp4")
+    setup_console()
+    p = make_synthetic_video(sys.argv[1] if len(sys.argv) > 1 else "sample_data/synthetic_demo.mp4",
+                             duration=DEMO_DURATION, highlights=DEMO_HIGHLIGHTS)
     print("Đã tạo:", p)

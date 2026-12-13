@@ -47,7 +47,7 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
 
 ## 4. Phân công 50/50 (đề xuất – nhóm có thể đổi)
 
-| | **Thành viên A – Đặng Tuấn Thanh (24521617)** | **Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520900)** |
+| | **Thành viên A – Đặng Tuấn Thanh (24521617)** | **Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520896)** |
 |---|---|---|
 | Code phụ trách (phải đọc hiểu từng dòng) | `src/audio_analyzer.py`, `src/evaluate.py`, `src/learned_fusion.py`, `scripts/run_benchmark.py`, `scripts/evaluate_custom.py` | `src/video_analyzer.py`, `src/fusion_cutter.py`, `src/pipeline.py`, `app.py`, `src/synthetic.py`, `tests/` |
 | Lý thuyết vấn đáp | Câu 6–14, 30–36 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) | Câu 15–29 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) |
@@ -59,10 +59,9 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
 - [x] **Điền họ tên + MSSV** vào trang đầu [docs/BAO_CAO.md](docs/BAO_CAO.md) và slide.
 - [x] Slide thuyết trình (19 slide, có ghi chú người nói): https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH —
       điền tên/MSSV/GVHD ở slide 1 và 18, xuất PDF/PPTX nếu cần nộp.
-- [ ] Bạn còn lại: đọc README → cài đặt → `pytest tests -v` → `streamlit run app.py`, chạy thử trên máy mình.
-- [ ] **Chuẩn bị 1–2 clip demo thật** (bóng đá / esports 5–15 phút) cho buổi vấn đáp. Nên chạy trước 1 lần cho có
-      cache. Nếu muốn có số liệu riêng cho clip đó: gán nhãn mốc highlight vào `sample_data/ground_truth.json` rồi chạy
-      `python scripts/evaluate_custom.py --preset football`.
+- [ ] Bạn còn lại: đọc README → `uv sync --locked` → `uv run pytest tests -v` → `uv run streamlit run app.py`, chạy thử trên máy mình.
+- [ ] **Chuẩn bị 1–2 clip demo thật** (bóng đá / esports 5–15 phút) cho buổi vấn đáp. Nên chạy trước 1 lần cho có cache. Nếu muốn có số liệu riêng cho clip đó: gán nhãn mốc highlight vào `sample_data/ground_truth.json` rồi chạy
+      `uv run python scripts/evaluate_custom.py --preset football`.
 - [ ] Đọc lại báo cáo, chỉnh văn phong; xuất Word/PDF nếu thầy yêu cầu nộp file.
 - [ ] Mỗi người ôn phần vấn đáp của mình; tập demo (mở web → chọn video → phân tích → kéo slider → xuất video).
 - [ ] (Tùy chọn) Khởi tạo git & đẩy lên GitHub. `.gitignore` đã loại `.venv`, `.cache`, `outputs`, `data/` (TVSum
@@ -71,7 +70,7 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
 ## 6. Môi trường đã kiểm tra
 
 - Windows 11, Python 3.11.9, FFmpeg 9.0.2 (Gyan) trên PATH, CPU 12 luồng, không GPU.
-- `.venv` đã cài đủ `requirements.txt`. Lưu ý console Windows mặc định cp1252 → các script đã tự ép UTF-8
+- Môi trường `.venv` được quản lý bằng `uv sync --locked` từ `pyproject.toml` và `uv.lock`. Lưu ý console Windows mặc định cp1252 → các script đã tự ép UTF-8
   (`setup_console()`), nếu vẫn lỗi in tiếng Việt thì đặt `set PYTHONIOENCODING=utf-8`.
 
 ## 7. Ghi chú kỹ thuật quan trọng
