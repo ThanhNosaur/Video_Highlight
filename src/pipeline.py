@@ -8,7 +8,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import time
+import zipfile
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -17,8 +20,8 @@ import numpy as np
 
 from .audio_analyzer import analyze_audio, load_audio
 from .fusion_cutter import (
-    Segment, cut_and_concat, fuse_scores, mask_to_segments, select_by_knapsack, select_by_peaks,
-    shot_segments,
+    NoHighlightError, Segment, cut_and_concat, fuse_scores, mask_to_segments, select_by_knapsack,
+    select_by_peaks, shot_segments,
 )
 from .utils import DEFAULT_HOP_S, fmt_time, probe_video, setup_console
 from .video_analyzer import analyze_video
@@ -90,6 +93,18 @@ class Analysis:
     def duration(self) -> float:
         return float(self.info["duration"])
 
+    @property
+    def warning(self) -> str | None:
+        """Cảnh báo khi hình ảnh đọc được ngắn hơn hẳn thời lượng khai báo (file hỏng hoặc tải thiếu).
+
+        Phải so thời lượng vì FFmpeg vẫn trả mã thoát 0 với file bị cụt.
+        """
+        decoded = self.video.get("decoded_s", self.duration)
+        if self.duration - decoded <= max(2.0, 0.05 * self.duration):
+            return None
+        return (f"Video khai báo dài {fmt_time(self.duration)} nhưng chỉ đọc được hình đến {fmt_time(decoded)} "
+                "(file có thể bị hỏng hoặc tải thiếu). Highlight chỉ được chọn trong phần đọc được.")
+
 
 def file_fingerprint(path: str | Path) -> str:
     """Hash nội dung (đầu + cuối file + kích thước) để cache không phụ thuộc tên file."""
@@ -99,9 +114,8 @@ def file_fingerprint(path: str | Path) -> str:
     h.update(str(size).encode())
     with p.open("rb") as f:
         h.update(f.read(4 << 20))
-        if size > 8 << 20:
-            f.seek(-(4 << 20), 2)
-            h.update(f.read())
+        f.seek(max(f.tell(), size - (4 << 20)))         # file <= 8 MB: đọc hết phần còn lại
+        h.update(f.read())
     return h.hexdigest()[:16]
 
 
@@ -109,18 +123,25 @@ def _save(analysis: Analysis, path: Path) -> None:
     arrays = {f"audio__{k}": np.asarray(v) for k, v in analysis.audio.items() if isinstance(v, np.ndarray)}
     arrays |= {f"video__{k}": np.asarray(v) for k, v in analysis.video.items() if isinstance(v, np.ndarray)}
     meta = {"info": analysis.info, "hop_s": analysis.hop_s, "timings": analysis.timings,
-            "has_audio": bool(analysis.audio.get("has_audio", False))}
+            "has_audio": bool(analysis.audio.get("has_audio", False)), "decoded_s": analysis.video["decoded_s"]}
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, meta=json.dumps(meta), **arrays)
+    tmp = path.with_name(f"{path.stem}.{os.getpid()}.tmp.npz")      # ghi xong mới đổi tên: không để lại cache dở dang
+    np.savez_compressed(tmp, meta=json.dumps(meta), **arrays)
+    os.replace(tmp, path)
 
 
-def _load(path: Path, video_path: str) -> Analysis:
-    z = np.load(path, allow_pickle=False)
-    meta = json.loads(str(z["meta"]))
-    audio = {k[7:]: z[k] for k in z.files if k.startswith("audio__")}
-    video = {k[7:]: z[k] for k in z.files if k.startswith("video__")}
-    audio["has_audio"] = meta["has_audio"]
-    return Analysis(video_path, meta["info"], meta["hop_s"], audio, video, meta.get("timings", {}))
+def _load(path: Path, video_path: str) -> Analysis | None:
+    """Đọc cache; trả về None nếu chưa có, file hỏng hoặc thiếu trường (cache từ phiên bản cũ)."""
+    try:
+        with np.load(path, allow_pickle=False) as z:
+            meta = json.loads(str(z["meta"]))
+            audio = {k[7:]: z[k] for k in z.files if k.startswith("audio__")}
+            video = {k[7:]: z[k] for k in z.files if k.startswith("video__")}
+        audio["has_audio"] = meta["has_audio"]
+        video["decoded_s"] = meta["decoded_s"]
+        return Analysis(video_path, meta["info"], meta["hop_s"], audio, video, meta.get("timings", {}))
+    except (OSError, EOFError, ValueError, KeyError, zipfile.BadZipFile, zlib.error):
+        return None
 
 
 def analyze(
@@ -132,10 +153,11 @@ def analyze(
     """Chạy 2 nhánh Âm thanh & Video, trả về `Analysis` (có cache theo nội dung file)."""
     video_path = str(video_path)
     cache_path = CACHE_DIR / f"{file_fingerprint(video_path)}_{hop_s}.npz"
-    if use_cache and cache_path.exists():
+    cached = _load(cache_path, video_path) if use_cache else None
+    if cached is not None:
         if progress:
             progress(1.0, "Đã có kết quả phân tích trong cache")
-        return _load(cache_path, video_path)
+        return cached
 
     info = probe_video(video_path)
     timings = {}
@@ -174,16 +196,23 @@ def fused_score(analysis: Analysis, params: HighlightParams) -> np.ndarray:
 
 def select_highlights(analysis: Analysis, params: HighlightParams, score: np.ndarray | None = None):
     score = fused_score(analysis, params) if score is None else score
+    full_score, duration = score, analysis.duration
+    if analysis.warning:                                # bỏ phần cuối không có hình
+        duration = analysis.video["decoded_s"]
+        score = score[: int(duration / analysis.hop_s)]
     if params.mode == "knapsack":
-        shots = shot_segments(analysis.video["cut_times"], analysis.duration)
+        # Shot không được dài hơn ngân sách, nếu không knapsack chẳng chọn được gì (video ngắn, ít cắt cảnh)
+        budget_s = int(params.budget_ratio * len(score)) * analysis.hop_s
+        shots = shot_segments(analysis.video["cut_times"], duration,
+                              max_shot_s=min(6.0, max(analysis.hop_s, budget_s)))
         mask = select_by_knapsack(score, analysis.hop_s, shots, params.budget_ratio)
         segments = mask_to_segments(mask, score, analysis.hop_s)
     else:
         segments = select_by_peaks(
-            score, analysis.hop_s, analysis.duration, params.target_duration,
+            score, analysis.hop_s, duration, params.target_duration,
             params.pre_pad, params.post_pad, params.min_peak_distance_s, params.min_score,
         )
-    return score, segments
+    return full_score, segments
 
 
 def run(video_path, out_path, params: HighlightParams, progress=None) -> dict:
@@ -225,8 +254,14 @@ def main(argv=None):
     def prog(f, msg):
         print(f"\r[{f*100:5.1f}%] {msg:<70}", end="", flush=True)
 
-    res = run(args.video, out, params, progress=prog)
+    try:
+        res = run(args.video, out, params, progress=prog)
+    except NoHighlightError as e:
+        print()
+        raise SystemExit(f"{e} Thử đổi --mode hoặc tăng --target.") from None
     print()
+    if res["analysis"].warning:
+        print(f"!! {res['analysis'].warning}")
     print(f"Video gốc: {fmt_time(res['analysis'].duration)}  ->  Highlight: {fmt_time(res['highlight_duration'])}"
           f"  (nén x{res['compression_ratio']:.1f}, xử lý {res['elapsed_s']:.1f}s)")
     for sg in sorted(res["segments"], key=lambda s: s.start):

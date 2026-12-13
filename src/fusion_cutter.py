@@ -23,6 +23,10 @@ from scipy.signal import find_peaks
 from .utils import probe_video, robust_normalize, run_cmd, smooth
 
 
+class NoHighlightError(ValueError):
+    """Video không có đoạn nào đạt điều kiện highlight."""
+
+
 @dataclass
 class Segment:
     start: float
@@ -114,21 +118,32 @@ def select_by_peaks(
     min_score: float = 0.35,
     merge_gap: float = 1.0,
 ) -> list[Segment]:
-    """Chọn các pha highlight quanh đỉnh của S(t) cho tới khi đạt `target_duration` giây."""
+    """Chọn các pha highlight quanh đỉnh của S(t) cho tới khi đạt `target_duration` giây.
+
+    Tổng thời lượng không vượt quá 115% mục tiêu; nếu riêng một pha đã dài hơn mức đó thì thu hẹp
+    pre_pad/post_pad theo đúng tỷ lệ. Trả về danh sách rỗng nếu không đỉnh nào đạt `min_score`.
+    """
     score = np.asarray(score, dtype=np.float64)
+    if score.size == 0 or target_duration <= 0:
+        return []
+    max_total = target_duration * 1.15
+    if pre_pad + post_pad > max_total:
+        shrink = target_duration / (pre_pad + post_pad)
+        pre_pad, post_pad = pre_pad * shrink, post_pad * shrink
+
     distance = max(1, int(round(min_peak_distance_s / hop_s)))
-    peaks, _ = find_peaks(score, distance=distance, prominence=0.05)
-    if peaks.size == 0:
-        peaks = np.array([int(np.argmax(score))])
+    # Đệm 2 đầu bằng giá trị thấp hơn mọi điểm: find_peaks không nhận đỉnh nằm sát biên của mảng
+    padded = np.pad(score, 1, constant_values=score.min() - 1.0)
+    peaks = find_peaks(padded, distance=distance, prominence=0.05)[0] - 1
     peaks = peaks[np.argsort(-score[peaks])]                     # đỉnh cao nhất trước
 
     chosen: list[list[float]] = []
-    for i, p in enumerate(peaks):
-        if score[p] < min_score and i > 0:
+    for p in peaks:
+        if score[p] < min_score or score[p] <= 0:
             break
         t = (p + 0.5) * hop_s
         cand = _merge(chosen + [[max(0.0, t - pre_pad), min(duration, t + post_pad)]], merge_gap)
-        if _total(cand) > target_duration * 1.15 and chosen:
+        if _total(cand) > max_total and chosen:
             continue                                            # đoạn này làm vượt quá ngân sách
         chosen = cand
         if _total(chosen) >= target_duration:
@@ -224,7 +239,7 @@ def cut_and_concat(
     thêm fade in/out hình & tiếng, rồi nối bằng concat demuxer (không encode lại lần 2).
     """
     if not segments:
-        raise ValueError("Không có đoạn highlight nào để cắt.")
+        raise NoHighlightError("Không tìm thấy đoạn highlight nào để cắt.")
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     info = probe_video(video_path)

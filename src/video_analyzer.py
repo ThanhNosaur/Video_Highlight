@@ -12,6 +12,7 @@ Liên hệ slide CS232:
 from __future__ import annotations
 
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Callable
 
@@ -31,7 +32,8 @@ VISUAL_WEIGHTS = {"object_motion": 0.40, "camera_motion": 0.15, "shot_density": 
 def iter_frames(video_path: str | Path, sample_fps: float, width: int = ANALYSIS_WIDTH, info: dict | None = None):
     """Giải mã video bằng FFmpeg ở `sample_fps` khung/giây, resize về chiều ngang `width`.
 
-    Yield từng frame BGR (numpy uint8, H x W x 3). Dùng pipe nên không ghi file tạm.
+    Yield từng frame BGR (numpy uint8, H x W x 3). Dùng pipe nên không ghi frame ra đĩa.
+    Ném RuntimeError kèm thông báo của FFmpeg nếu không giải mã được frame nào.
     """
     require_ffmpeg()
     info = info or probe_video(video_path)
@@ -42,16 +44,23 @@ def iter_frames(video_path: str | Path, sample_fps: float, width: int = ANALYSIS
         "-f", "rawvideo", "-pix_fmt", "bgr24", "-",
     ]
     frame_bytes = width * height * 3
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=frame_bytes * 4)
-    try:
-        while True:
-            buf = proc.stdout.read(frame_bytes)
-            if len(buf) < frame_bytes:
-                break
-            yield np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
-    finally:
-        proc.stdout.close()
-        proc.wait()
+    n_frames = 0
+    with tempfile.TemporaryFile() as err:       # stderr ra file tạm: dùng pipe thứ 2 có thể bị treo khi đầy bộ đệm
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, bufsize=frame_bytes * 4)
+        try:
+            while True:
+                buf = proc.stdout.read(frame_bytes)
+                if len(buf) < frame_bytes:
+                    break
+                n_frames += 1
+                yield np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
+        finally:
+            proc.stdout.close()
+            proc.wait()
+        if n_frames == 0:
+            err.seek(0)
+            detail = err.read().decode("utf-8", "replace").strip()[-300:]
+            raise RuntimeError(f"Không giải mã được khung hình nào từ {Path(video_path).name}. {detail}")
 
 
 def hsv_histogram(frame_bgr: np.ndarray) -> np.ndarray:
@@ -116,7 +125,8 @@ def analyze_video(
 
     Returns:
         dict(timestamps, motion, camera_motion, object_motion, hist_diff, ecr, cuts,
-             shot_density, visual_score, cut_times)
+             shot_density, visual_score, cut_times, decoded_s)
+        decoded_s: số giây thực sự có hình; nhỏ hơn duration nhiều nếu file bị hỏng/tải thiếu.
     """
     weights = weights or VISUAL_WEIGHTS
     info = info or probe_video(video_path)
@@ -161,7 +171,8 @@ def analyze_video(
     # Mật độ chuyển cảnh: số lần cắt trong cửa sổ ±3 s (pha quay chậm/replay/ăn mừng)
     half = int(round(SHOT_DENSITY_WINDOW_S / hop_s))
     kernel = np.ones(2 * half + 1)
-    shot_density = np.convolve(cuts.astype(float), kernel, mode="same")
+    # Không dùng mode="same": video ngắn hơn cửa sổ sẽ trả về mảng dài bằng kernel, lệch trục thời gian
+    shot_density = np.convolve(cuts.astype(float), kernel, mode="full")[half: half + n_steps]
 
     feats = {
         "object_motion": robust_normalize(objects),
@@ -186,6 +197,7 @@ def analyze_video(
         "shot_density": feats["shot_density"],
         "visual_score": robust_normalize(visual_score),
         "cut_times": (np.flatnonzero(cuts) + 1) * hop_s,   # cắt xảy ra ở đầu frame i+1
+        "decoded_s": min(float(duration), n_frames * hop_s),
     }
 
 

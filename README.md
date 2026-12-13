@@ -2,7 +2,7 @@
 
 **Đồ án môn CS232 – Tính toán Đa phương tiện (UIT)**
 
-Sinh viên: Đặng Tuấn Thanh – 24521617 · Đỗ Ngọc Tuấn Kiệt – 24520900  
+Sinh viên: Đặng Tuấn Thanh – 24521617 · Đỗ Ngọc Tuấn Kiệt – 24520896  
 GVHD: ThS. Đỗ Văn Tiến
 
 Hệ thống tự động tạo **video highlight** từ video dài (trận bóng đá, esports, sự kiện…) bằng cách kết hợp
@@ -36,28 +36,34 @@ Video ──► FFmpeg ──┬─► Âm thanh 16 kHz ─► RMS(dB) · Spectr
 
 ## 1. Cài đặt
 
-Yêu cầu: **Python 3.10+** và **FFmpeg** có trên PATH (Windows: `winget install Gyan.FFmpeg`).
+Yêu cầu: **uv** và **FFmpeg** có trên PATH (Windows: `winget install astral-sh.uv` và `winget install Gyan.FFmpeg`).
+Hướng dẫn cài uv cho các hệ điều hành: https://docs.astral.sh/uv/getting-started/installation/.
 
 ```powershell
-python -m venv .venv
-.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+uv sync --locked
 ```
+
+uv tự tạo `.venv`, tải Python 3.12 nếu cần (theo `.python-version`) và cài dependency từ `uv.lock`,
+bao gồm nhóm `dev` để chạy kiểm thử. Không cần kích hoạt môi trường khi dùng `uv run`.
+Dự án khóa ở Python 3.12 và `scikit-learn==1.9.1` (đúng phiên bản đã lưu `models/learned_fusion.joblib`); nếu nâng
+scikit-learn thì phải chạy lại `scripts/run_benchmark.py` để lưu lại mô hình.
+Dependency được khai báo trong `pyproject.toml`; khi thêm thư viện dùng `uv add ten_thu_vien`
+(hoặc `uv add --dev ten_thu_vien` cho công cụ phát triển) và lưu cả `pyproject.toml` lẫn `uv.lock` vào Git.
 
 ## 2. Chạy nhanh
 
 ```powershell
 # (a) Tạo video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s)
-python -m src.synthetic sample_data/synthetic_demo.mp4
+uv run python -m src.synthetic sample_data/synthetic_demo.mp4
 
 # (b) Web Demo
-streamlit run app.py
+uv run streamlit run app.py
 
 # (c) Dòng lệnh
-python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
+uv run python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
 
 # (d) Kiểm thử tự động
-pytest tests -v
+uv run pytest tests -v
 ```
 
 **Web Demo** gồm các phần sau:
@@ -77,22 +83,33 @@ thuộc 10 thể loại; mỗi video có 20 người chấm điểm quan trọng
 ```powershell
 # Tải (~672 MB). Dataset chỉ dùng cho nghiên cứu phi thương mại, KHÔNG phân phối lại.
 curl -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
-python scripts/prepare_tvsum.py                 # giải nén vào data/tvsum50/
-python scripts/run_benchmark.py                 # ~10 phút trên CPU 6 nhân → results/ + models/
+uv run python scripts/prepare_tvsum.py          # giải nén vào data/tvsum50/
+uv run python scripts/run_benchmark.py          # ~10 phút trên CPU 6 nhân → results/ + models/
+```
+
+Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng preset *Sự kiện*:
+
+```powershell
+uv run python scripts/evaluate_custom.py --preset event
 ```
 
 Nhóm có thể đánh giá thêm trên **video tự gán nhãn** (ví dụ clip bóng đá thật): thêm `"ten_clip.mp4": [[start, end], ...]` vào
 `sample_data/ground_truth.json`, chép clip vào `sample_data/`, rồi chạy:
 
 ```powershell
-python scripts/evaluate_custom.py --preset football
+uv run python scripts/evaluate_custom.py --preset football
 ```
+
+Mỗi preset lưu vào file riêng: `results/custom_eval_<preset>.csv` và `results/figures/custom_eval_<preset>.png`.
 
 ## 4. Cấu trúc thư mục
 
 ```
 CS232_VideoHighlight/
 ├── app.py                     # Web Demo Streamlit
+├── pyproject.toml             # Metadata, dependency và nhóm dev cho uv
+├── uv.lock                    # Phiên bản dependency đã khóa
+├── .python-version            # Python mặc định (3.12)
 ├── src/
 │   ├── audio_analyzer.py      # [A] Nhánh âm thanh: 16 kHz, RMS/dB, STFT, Spectral Flux, dải 1.5–4 kHz, Mel-spectrogram
 │   ├── video_analyzer.py      # [B] Nhánh video: frame sampling, Optical Flow, HSV histogram SBD, ECR, keyframe
@@ -106,7 +123,12 @@ CS232_VideoHighlight/
 │   ├── prepare_tvsum.py       # Giải nén TVSum
 │   ├── run_benchmark.py       # Benchmark TVSum + vẽ biểu đồ 300 DPI + huấn luyện mô hình cuối
 │   └── evaluate_custom.py     # Đánh giá trên video tự gán nhãn (ground_truth.json)
-├── tests/test_pipeline.py     # 7 test end-to-end (pytest)
+├── tests/                     # 37 test (pytest)
+│   ├── test_pipeline.py       # 7 test end-to-end trên video tổng hợp
+│   ├── test_regressions.py    # 12 test hồi quy: video ngắn, chọn đoạn, knapsack, CLI, web
+│   ├── test_readme_commands.py # 3 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model
+│   ├── test_robustness.py     # 15 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
+│   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
 ├── results/                   # CSV + figures/ (biểu đồ cho báo cáo)
 ├── docs/
@@ -122,7 +144,7 @@ https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH — xuất được ra PDF/Pow
 
 ## 5. Phân công
 
-| | Thành viên A – Đặng Tuấn Thanh (24521617)<br>Âm thanh & Đánh giá | Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520900)<br>Video, Fusion & Demo |
+| | Thành viên A – Đặng Tuấn Thanh (24521617)<br>Âm thanh & Đánh giá | Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520896)<br>Video, Fusion & Demo |
 |---|---|---|
 | Code | `audio_analyzer.py`, `evaluate.py`, `learned_fusion.py`, `scripts/run_benchmark.py` | `video_analyzer.py`, `fusion_cutter.py`, `pipeline.py`, `app.py` |
 | Lý thuyết | Sampling 16 kHz, RMS/dB, STFT, Mel, Spectral Flux; TVSum, F-score, Kendall τ, cross-validation | HSV, histogram, Bhattacharyya, ECR, Optical Flow; fusion, knapsack, FFmpeg/H.264 |

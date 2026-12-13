@@ -6,7 +6,7 @@
 
 Chạy:
     python scripts/evaluate_custom.py --gt sample_data/ground_truth.json --preset football
-Kết quả: results/custom_eval.csv + results/figures/custom_eval.png
+Kết quả: results/custom_eval_<preset>.csv + results/figures/custom_eval_<preset>.png
 """
 from __future__ import annotations
 
@@ -20,20 +20,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.evaluate import interval_metrics, load_ground_truth  # noqa: E402
-from src.pipeline import analyze, preset_params, select_highlights  # noqa: E402
+from src.pipeline import PRESETS, analyze, preset_params, select_highlights  # noqa: E402
 from src.utils import setup_console  # noqa: E402
 
 CONFIGS = {"Audio-only": (1.0, 0.0), "Video-only": (0.0, 1.0), "Multimodal Fusion": None}
 
 
-def main():
+def main(argv=None):
     setup_console()
     ap = argparse.ArgumentParser()
     ap.add_argument("--gt", default=str(ROOT / "sample_data" / "ground_truth.json"))
-    ap.add_argument("--preset", default="football")
+    ap.add_argument("--preset", default="football", choices=list(PRESETS))
     ap.add_argument("--target", type=float, default=None,
                     help="thời lượng highlight; mặc định = tổng thời lượng ground-truth của video")
-    args = ap.parse_args()
+    ap.add_argument("--out-dir", default=str(ROOT / "results"), help="thư mục lưu kết quả")
+    args = ap.parse_args(argv)
 
     gt_all = load_ground_truth(args.gt)
     base_dir = Path(args.gt).parent
@@ -58,9 +59,10 @@ def main():
         print("Không có video nào để đánh giá.")
         return
     df = pd.DataFrame(rows)
-    out = ROOT / "results"
+    out = Path(args.out_dir)
+    name = f"custom_eval_{args.preset}"          # mỗi preset một file, không ghi đè nhau
     (out / "figures").mkdir(parents=True, exist_ok=True)
-    df.to_csv(out / "custom_eval.csv", index=False, float_format="%.4f")
+    df.to_csv(out / f"{name}.csv", index=False, float_format="%.4f")
     mean = df.groupby("config")[["precision", "recall", "f1", "iou"]].mean().loc[list(CONFIGS)]
     print("\nTrung bình:\n", mean.round(3).to_string())
 
@@ -75,8 +77,9 @@ def main():
     ax.spines[["top", "right"]].set_visible(False)
     ax.legend(frameon=False, fontsize=8)
     ax.set_title(f"Video tự gán nhãn ({df.video.nunique()} video): Audio vs Video vs Fusion", loc="left", fontsize=10)
-    fig.savefig(out / "figures" / "custom_eval.png", dpi=300, bbox_inches="tight")
-    print("Đã lưu results/custom_eval.csv và results/figures/custom_eval.png")
+    fig.savefig(out / "figures" / f"{name}.png", dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    print(f"Đã lưu {out / name}.csv và {out / 'figures' / name}.png")
 
 
 if __name__ == "__main__":
