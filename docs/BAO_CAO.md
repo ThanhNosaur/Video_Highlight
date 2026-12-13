@@ -8,7 +8,7 @@
 |---|---|
 | Giảng viên hướng dẫn | ThS. Đỗ Văn Tiến |
 | Thành viên A (Âm thanh & Đánh giá) | Đặng Tuấn Thanh – 24521617 |
-| Thành viên B (Video, Fusion & Demo) | Đỗ Ngọc Tuấn Kiệt – 24520900 |
+| Thành viên B (Video, Fusion & Demo) | Đỗ Ngọc Tuấn Kiệt – 24520896 |
 | Mã nguồn | https://github.com/ThanhNosaur/Video_Highlight |
 
 ---
@@ -36,7 +36,6 @@ tương tác (Streamlit).
   với người** (τ = 0.177). Baseline ngẫu nhiên chỉ đạt τ ≈ 0.
 - Thêm đặc trưng âm thanh vào mô hình chỉ dùng hình nâng τ thêm **34%**, nhất quán ở **cả 10/10 thể loại**
   (kiểm định Wilcoxon, p = 0.01).
-- Hệ thống xử lý nhanh khoảng **15–23 lần thời gian thực** trên một nhân CPU.
 
 ---
 
@@ -245,9 +244,11 @@ trung bình của 20 người trong từng video. Dùng thứ hạng vì mỗi v
 - **Theo đỉnh** (dùng cho demo thể thao): `scipy.signal.find_peaks` tìm các đỉnh của S(t) với khoảng cách tối
   thiểu giữa hai đỉnh và độ nổi bật (prominence) ≥ 0.05. Hệ thống duyệt các đỉnh từ cao xuống thấp, mở rộng mỗi
   đỉnh thành [t − pre, t + post], gộp các đoạn chồng lấp, và dừng khi đạt thời lượng mục tiêu. Đỉnh có điểm thấp
-  hơn ngưỡng tối thiểu bị bỏ.
+  hơn ngưỡng tối thiểu bị bỏ. Tổng thời lượng không vượt quá 115% mục tiêu; nếu riêng một pha đã dài hơn mức đó thì
+  pre và post được thu hẹp theo cùng tỷ lệ.
 - **Knapsack theo shot** (giao thức TVSum): mỗi shot lấy từ Shot Boundary Detection, shot dài hơn 6 s được chia
-  đều. Hệ thống chọn tập shot tối ưu với ngân sách 15%.
+  đều. Hệ thống chọn tập shot tối ưu với ngân sách 15%. Trong ứng dụng, với video ngắn có ngân sách dưới 6 s, shot
+  được chia nhỏ hơn để luôn vừa ngân sách.
 
 ### 3.6. Xuất video (FFmpeg)
 
@@ -338,8 +339,7 @@ Bảng 1. Kết quả trung bình trên 50 video TVSum (± độ lệch chuẩn 
    kê (Wilcoxon theo cặp, **p = 0.010**). Âm thanh đứng một mình gần như vô dụng (τ = 0.003), nhưng khi đặt cạnh
    hình ảnh nó trở thành **ngữ cảnh bổ trợ**. Đây chính là lợi ích của kết hợp đa phương thức ở mức đặc trưng
    (early fusion) so với cộng điểm (late fusion).
-6. Learned GBM Audio+Video có τ cao nhất (0.098) nhưng **chưa khác biệt có ý nghĩa** so với heuristic Video-only
-   (0.090; p = 0.28). Với chỉ 50 video huấn luyện, mô hình học mới ngang bằng thiết kế thủ công tốt. Nhóm kỳ vọng
+6. Với chỉ 50 video huấn luyện, mô hình học mới ngang bằng thiết kế thủ công tốt. Nhóm kỳ vọng
    khoảng cách sẽ lớn hơn khi có thêm dữ liệu.
 
 ![Quét trọng số late fusion](../results/figures/fig3_weight_sweep.png)
@@ -394,14 +394,19 @@ vùng quan trọng ở giây 45–55, 75, 85–90 và 100–115, và đúng vùn
 
 Video 60 s có hai pha gay cấn biết trước (15–21 s và 40–46 s). Mỗi pha có vật thể chuyển động nhanh, cắt cảnh mỗi
 giây và tiếng ồn dải 1.5–4 kHz. Với preset *Sự kiện* và thời lượng mục tiêu 12 s, hệ thống tìm đúng cả hai pha:
-**Precision 0.95, Recall 0.97, F1 0.96, IoU 0.92** (`scripts/evaluate_custom.py`). Bộ 7 test tự động
+**Precision 0.95, Recall 0.97, F1 0.96, IoU 0.92** (`scripts/evaluate_custom.py --preset event`). Bộ 37 test tự động
 (`pytest tests`) kiểm tra:
 - điểm âm thanh và điểm hình đều cao hơn hơn 2 lần trong đoạn highlight;
 - bộ phát hiện chuyển cảnh bắt được ít nhất 4 lần cắt;
 - IoU của đoạn được chọn ≥ 0.6;
 - file `.mp4` xuất ra hợp lệ và có tiếng;
 - knapsack tối ưu trên ví dụ nhỏ;
-- các shot phủ kín video.
+- các shot phủ kín video;
+- các trường hợp biên: video ngắn từ 1 giây, đỉnh ở đầu/cuối video, điểm phẳng, ngân sách nhỏ, giao diện web không
+  hiển thị video đã xuất khi các đoạn được chọn đã thay đổi;
+- lệnh tạo video mẫu khớp ground truth và mô hình khớp phiên bản scikit-learn đã cài;
+- đầu vào bất thường: cache hỏng được tính lại, video hỏng hoặc tải thiếu được cảnh báo, hai file tải lên trùng tên
+  không bị nhầm lẫn.
 
 ### 4.8. Tốc độ xử lý (CPU, không GPU)
 
@@ -420,7 +425,7 @@ Máy thử nghiệm là laptop 12 luồng, Windows 11.
 
 ## 5. Ứng dụng Web Demo
 
-Ứng dụng viết bằng **Streamlit**, khởi chạy bằng `streamlit run app.py`.
+Ứng dụng viết bằng **Streamlit**, cài môi trường bằng `uv sync --locked` và khởi chạy bằng `uv run streamlit run app.py`.
 
 - **Thanh bên**: tải video hoặc chọn video có sẵn; chọn preset; chọn cách chấm điểm (late fusion hoặc mô hình AI
   học từ TVSum); thanh trượt cho w_a, thời lượng mục tiêu, lùi/kéo biên, khoảng cách giữa hai pha, ngưỡng điểm, σ;
