@@ -16,30 +16,60 @@ Video ──► FFmpeg ──┬─► Âm thanh 16 kHz ─► RMS(dB) · Spectr
 ```
 
 <!-- RESULTS_START -->
-### Kết quả trên benchmark TVSum (50 video, 20 người chấm mỗi video, 5-fold CV)
+### Kết quả trên benchmark TVSum (50 video, 20 người chấm mỗi video, 5-fold CV × 20 lần chia fold)
 
 | Phương pháp | F1 (%) | Kendall τ | Spearman ρ |
 |---|---|---|---|
-| Ngẫu nhiên | 15.4 | −0.001 | −0.002 |
-| Chỉ âm thanh (heuristic) | 15.4 | 0.015 | 0.019 |
-| Chỉ hình ảnh (heuristic) | **21.0** | 0.090 | 0.119 |
-| Late fusion (w_a chọn bằng CV) | 20.7 | 0.087 | 0.115 |
-| Learned GBM – chỉ hình | 17.9 | 0.073 | 0.097 |
-| **Learned GBM – Âm thanh + Hình** | 18.9 | **0.098** | **0.130** |
+| Ngẫu nhiên | 15.3 | −0.001 | −0.002 |
+| Chỉ âm thanh (heuristic) | 15.3 | 0.015 | 0.019 |
+| **Chỉ hình ảnh (heuristic)** | **21.0** | **0.090** | 0.119 |
+| Late fusion (w_a chọn bằng CV) | **21.0** ± 0.2 | 0.088 ± 0.001 | 0.117 ± 0.002 |
+| Learned GBM – chỉ hình | 17.8 ± 0.5 | 0.073 ± 0.006 | 0.097 ± 0.008 |
+| Learned GBM – Âm thanh + Hình | 18.7 ± 0.6 | 0.087 ± 0.006 | 0.116 ± 0.008 |
+| **Learned Ridge – chỉ hình** | 20.3 ± 0.6 | **0.090** ± 0.005 | **0.120** ± 0.006 |
+| Learned Ridge – Âm thanh + Hình | 19.6 ± 0.4 | 0.082 ± 0.006 | 0.109 ± 0.009 |
 | *Con người (leave-one-out)* | *25.5* | *0.177* | *0.207* |
 
-- Thêm âm thanh vào mô hình học tăng τ **+34%**, ở cả **10/10 thể loại** (Wilcoxon p = 0.01).
-- Hệ thống đạt khoảng 55% mức đồng thuận giữa người với người.
-- Tốc độ khoảng **15–23× thời gian thực** trên 1 nhân CPU.
+± là độ lệch chuẩn giữa 20 lần chia fold (các phương pháp không huấn luyện thì không phụ thuộc cách chia).
+
+- Hệ thống đạt khoảng một nửa mức đồng thuận giữa người với người, vượt xa ngẫu nhiên (p < 10⁻⁶).
+- Thêm âm thanh giúp GBM (τ **+19%**, Wilcoxon p = 0.028) nhưng làm Ridge giảm nhẹ. Chưa mô hình học nào vượt heuristic
+  hình ảnh.
+- Tốc độ khoảng **19–35× thời gian thực** với 1 tiến trình trên CPU.
 - Chi tiết: [docs/BAO_CAO.md](docs/BAO_CAO.md) mục 4 và [results/](results/).
 <!-- RESULTS_END -->
 
 ## 1. Cài đặt
 
-Yêu cầu: **uv** và **FFmpeg** có trên PATH (Windows: `winget install astral-sh.uv` và `winget install Gyan.FFmpeg`).
-Hướng dẫn cài uv cho các hệ điều hành: https://docs.astral.sh/uv/getting-started/installation/.
+Yêu cầu: **uv** và **FFmpeg** có trên PATH. Cài một lần theo hệ điều hành:
 
-```powershell
+**Windows** (chạy được ở cả CMD và PowerShell)
+
+```bat
+winget install astral-sh.uv
+winget install Gyan.FFmpeg
+```
+
+**Linux** (Ubuntu/Debian)
+
+```bash
+sudo apt update
+sudo apt install -y curl ffmpeg
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+**macOS** (cần [Homebrew](https://brew.sh), macOS 15 trở lên, chip Apple Silicon)
+
+```bash
+brew install uv ffmpeg
+```
+
+Máy Mac chip Intel hoặc macOS cũ hơn chưa được hỗ trợ: một số thư viện đã khóa (`llvmlite`, `opencv-python-headless`)
+không có bản cài sẵn. Cách cài uv khác: https://docs.astral.sh/uv/getting-started/installation/.
+
+Mở lại terminal để nhận PATH mới, vào thư mục dự án rồi cài thư viện (giống nhau trên mọi hệ điều hành):
+
+```bash
 uv sync --locked
 ```
 
@@ -52,18 +82,30 @@ Dependency được khai báo trong `pyproject.toml`; khi thêm thư viện dùn
 
 ## 2. Chạy nhanh
 
-```powershell
-# (a) Tạo video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s)
-uv run python -m src.synthetic sample_data/synthetic_demo.mp4
+Các lệnh dưới đây giống nhau trên Windows (CMD, PowerShell), Linux và macOS.
 
-# (b) Web Demo
+(a) Web Demo:
+
+```bash
 uv run streamlit run app.py
+```
 
-# (c) Dòng lệnh
+(b) Dòng lệnh:
+
+```bash
 uv run python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
+```
 
-# (d) Kiểm thử tự động
+(c) Kiểm thử tự động:
+
+```bash
 uv run pytest tests -v
+```
+
+(d) Tạo lại video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s):
+
+```bash
+uv run python -m src.synthetic sample_data/synthetic_demo.mp4
 ```
 
 **Web Demo** gồm các phần sau:
@@ -80,23 +122,43 @@ uv run pytest tests -v
 TVSum (Song et al., CVPR 2015) là benchmark Video Summarization được nhắc trong slide [14]. Dataset gồm 50 video
 thuộc 10 thể loại; mỗi video có 20 người chấm điểm quan trọng.
 
-```powershell
-# Tải (~672 MB). Dataset chỉ dùng cho nghiên cứu phi thương mại, KHÔNG phân phối lại.
-curl -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
-uv run python scripts/prepare_tvsum.py          # giải nén vào data/tvsum50/
-uv run python scripts/run_benchmark.py          # ~10 phút trên CPU 6 nhân → results/ + models/
+Tạo thư mục và tải dataset (~672 MB). Dataset chỉ dùng cho nghiên cứu phi thương mại, **không phân phối lại**.
+
+**Windows** (chạy được ở cả CMD và PowerShell)
+
+```bat
+mkdir data\raw
+curl.exe -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
 ```
+
+**Linux / macOS**
+
+```bash
+mkdir -p data/raw
+curl -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
+```
+
+Giải nén vào `data/tvsum50/` rồi chạy benchmark (khoảng 5 phút trên laptop 20 luồng, ghi đè `results/` và `models/`), giống nhau
+trên mọi hệ điều hành:
+
+```bash
+uv run python scripts/prepare_tvsum.py
+uv run python scripts/run_benchmark.py
+```
+
+Benchmark lặp lại 5-fold CV với 20 cách chia fold (đổi bằng `--repeats`). Ngoài bảng tổng hợp `tvsum_summary.csv`, thư mục
+`results/` có `tvsum_repeated_cv.csv` (điểm từng lần chia) và `tvsum_significance.csv` (so sánh theo cặp, p Wilcoxon).
 
 Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng preset *Sự kiện*:
 
-```powershell
+```bash
 uv run python scripts/evaluate_custom.py --preset event
 ```
 
 Nhóm có thể đánh giá thêm trên **video tự gán nhãn** (ví dụ clip bóng đá thật): thêm `"ten_clip.mp4": [[start, end], ...]` vào
 `sample_data/ground_truth.json`, chép clip vào `sample_data/`, rồi chạy:
 
-```powershell
+```bash
 uv run python scripts/evaluate_custom.py --preset football
 ```
 
@@ -123,11 +185,12 @@ CS232_VideoHighlight/
 │   ├── prepare_tvsum.py       # Giải nén TVSum
 │   ├── run_benchmark.py       # Benchmark TVSum + vẽ biểu đồ 300 DPI + huấn luyện mô hình cuối
 │   └── evaluate_custom.py     # Đánh giá trên video tự gán nhãn (ground_truth.json)
-├── tests/                     # 37 test (pytest)
+├── tests/                     # 45 test (pytest)
 │   ├── test_pipeline.py       # 7 test end-to-end trên video tổng hợp
 │   ├── test_regressions.py    # 12 test hồi quy: video ngắn, chọn đoạn, knapsack, CLI, web
 │   ├── test_readme_commands.py # 3 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model
 │   ├── test_robustness.py     # 15 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
+│   ├── test_evaluate.py       # 8 test: chia fold lặp lại, kiểm định theo cặp
 │   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
 ├── results/                   # CSV + figures/ (biểu đồ cho báo cáo)

@@ -150,7 +150,7 @@ if not use_learned:
 else:
     w_audio = base.w_audio
     meta = model_bundle["meta"]
-    st.sidebar.caption(f"Mô hình GBM · CV Kendall τ = {meta.get('cv_kendall', 0):.3f} · "
+    st.sidebar.caption(f"Mô hình GBM · CV Kendall τ = {meta.get('cv_kendall', 0):.3f} ± {meta.get('cv_kendall_std', 0):.3f} · "
                        f"F1 = {meta.get('cv_f1', 0):.3f}")
 mode = st.sidebar.radio("Chiến lược chọn đoạn", ["Theo đỉnh (pha bóng)", "Knapsack theo shot"], horizontal=False)
 if mode.startswith("Theo đỉnh"):

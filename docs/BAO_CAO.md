@@ -31,11 +31,14 @@ Hệ thống được đánh giá định lượng trên benchmark **TVSum** (50
 đúng giao thức của các công trình Video Summarization. Toàn bộ hệ thống chạy trên CPU laptop và có ứng dụng web
 tương tác (Streamlit).
 
-**Kết quả chính trên TVSum** (5-fold cross-validation theo video):
-- Mô hình Learned Fusion đạt **Kendall τ = 0.098 / Spearman ρ = 0.130**, khoảng **55% mức đồng thuận giữa người
-  với người** (τ = 0.177). Baseline ngẫu nhiên chỉ đạt τ ≈ 0.
-- Thêm đặc trưng âm thanh vào mô hình chỉ dùng hình nâng τ thêm **34%**, nhất quán ở **cả 10/10 thể loại**
-  (kiểm định Wilcoxon, p = 0.01).
+**Kết quả chính trên TVSum** (5-fold cross-validation theo video, lặp lại với 20 cách chia fold; ± là độ lệch chuẩn giữa
+các lần chia):
+- Điểm do hệ thống chấm tương quan rõ với điểm của con người: heuristic hình ảnh đạt **Kendall τ = 0.090**, mô hình
+  Learned Fusion (GBM, âm thanh + hình) đạt **τ = 0.087 ± 0.006**, bằng khoảng **một nửa mức đồng thuận giữa người với
+  người** (τ = 0.177). Baseline ngẫu nhiên chỉ đạt τ ≈ 0.
+- Với GBM, thêm đặc trưng âm thanh nâng τ từ 0.073 lên 0.087 (**+19%**, Wilcoxon p = 0.028). Với Ridge thì ngược lại, τ
+  giảm từ 0.090 xuống 0.082. Lợi ích của âm thanh trên TVSum vì vậy **phụ thuộc vào mô hình**.
+- Chưa mô hình học nào vượt được heuristic hình ảnh một cách có ý nghĩa thống kê.
 
 ---
 
@@ -237,7 +240,7 @@ trung bình của 20 người trong từng video. Dùng thứ hạng vì mỗi v
 - **Ridge Regression** (α = 10, có chuẩn hóa StandardScaler): mô hình tuyến tính, hệ số giải thích được;
 - **HistGradientBoostingRegressor** (150 cây, độ sâu 3, learning rate 0.05, mỗi lá ≥ 200 mẫu): học được tương tác
   phi tuyến giữa hai modality, ví dụ "to **và** nhiều chuyển động". Mô hình được regularize mạnh vì chỉ có 50 video;
-  các siêu tham số này được chọn bằng 5-fold CV. Bản đầu (độ sâu 4, lá ≥ 40, nhãn min-max) chỉ đạt τ = 0.082.
+  các siêu tham số này được chọn bằng 5-fold CV trên chính TVSum, nên kết quả của GBM có thể hơi lạc quan.
 
 ### 3.5. Chọn đoạn highlight
 
@@ -294,27 +297,44 @@ tự động và minh họa giao thức đánh giá trên video tự gán nhãn.
 - **Cross-validation 5-fold theo video, phân tầng theo thể loại**: mỗi fold có đúng 1 video mỗi thể loại, nên video
   test **không bao giờ** xuất hiện khi huấn luyện. Trọng số w_a của late fusion ("tuned-CV") được chọn trên 4 fold
   train rồi đánh giá trên fold còn lại.
+- **Lặp lại với 20 cách chia fold** (kèm seed khác nhau của GBM): với 50 video, một lần chia duy nhất có thể may hoặc
+  rủi. Ví dụ τ của GBM âm thanh + hình dao động từ 0.074 đến 0.098 tùy cách chia. Báo cáo dùng trung bình ± độ lệch
+  chuẩn giữa 20 lần.
+- **Kiểm định theo cặp**: điểm mỗi video được lấy trung bình qua 20 lần chia, rồi so hai phương pháp trên cùng 50 video
+  bằng Wilcoxon signed-rank và khoảng tin cậy 95% (bootstrap theo video). Kết quả ở `results/tvsum_significance.csv`.
 
 **Kiểm chứng cài đặt:** mức đồng thuận con người đo được là **τ = 0.177, ρ = 0.207**. Con số này trùng với giá trị
 Otani et al. công bố (τ = 0.177, ρ = 0.204), cho thấy cài đặt giao thức đánh giá là đúng.
 
 ### 4.3. Kết quả chính
 
-Bảng 1. Kết quả trung bình trên 50 video TVSum (± độ lệch chuẩn giữa các video). Các phương pháp *Learned* được
-đánh giá bằng 5-fold CV.
+Bảng 1. Kết quả trung bình trên 50 video TVSum. Với các phương pháp cần huấn luyện hoặc chọn tham số, ± là độ lệch chuẩn
+giữa 20 lần chia fold; các phương pháp còn lại không phụ thuộc cách chia.
 
 | Nhóm | Phương pháp | F1 (%) | Kendall τ | Spearman ρ |
 |---|---|---|---|---|
-| Baseline | Ngẫu nhiên (trung bình 10 lần) | 15.4 ± 2.0 | −0.001 | −0.002 |
-| Âm thanh | Audio-only (heuristic) | 15.4 ± 6.6 | 0.015 | 0.019 |
-| Hình ảnh | Video-only (heuristic) | **21.0** ± 10.0 | 0.090 | 0.119 |
-| Đa phương thức | Late fusion w_a = 0.5 | 20.7 ± 9.9 | 0.081 | 0.107 |
-| Đa phương thức | Late fusion, w_a chọn bằng CV | 20.7 ± 10.2 | 0.087 | 0.115 |
-| Âm thanh | Learned GBM – chỉ đặc trưng âm thanh | 14.7 ± 6.5 | 0.003 | 0.004 |
-| Hình ảnh | Learned GBM – chỉ đặc trưng hình | 17.9 ± 7.7 | 0.073 | 0.097 |
-| Đa phương thức | Learned Ridge – Âm thanh + Hình | 19.9 ± 8.6 | 0.087 | 0.116 |
-| Đa phương thức | **Learned GBM – Âm thanh + Hình** | 18.9 ± 8.6 | **0.098** | **0.130** |
-| Tham chiếu | Con người (leave-one-out) | 25.5 ± 5.8 | 0.177 | 0.207 |
+| Baseline | Ngẫu nhiên (trung bình 10 lần) | 15.3 | −0.001 | −0.002 |
+| Âm thanh | Audio-only (heuristic) | 15.3 | 0.015 | 0.019 |
+| Hình ảnh | Video-only (heuristic) | **21.0** | **0.090** | 0.119 |
+| Đa phương thức | Late fusion w_a = 0.5 | 20.9 | 0.081 | 0.108 |
+| Đa phương thức | Late fusion, w_a chọn bằng CV | **21.0** ± 0.2 | 0.088 ± 0.001 | 0.117 ± 0.002 |
+| Âm thanh | Learned GBM – chỉ đặc trưng âm thanh | 14.4 ± 0.7 | 0.004 ± 0.007 | 0.005 ± 0.009 |
+| Hình ảnh | Learned GBM – chỉ đặc trưng hình | 17.8 ± 0.5 | 0.073 ± 0.006 | 0.097 ± 0.008 |
+| Hình ảnh | Learned Ridge – chỉ đặc trưng hình | 20.3 ± 0.6 | **0.090** ± 0.005 | **0.120** ± 0.006 |
+| Đa phương thức | Learned Ridge – Âm thanh + Hình | 19.6 ± 0.4 | 0.082 ± 0.006 | 0.109 ± 0.009 |
+| Đa phương thức | Learned GBM – Âm thanh + Hình | 18.7 ± 0.6 | 0.087 ± 0.006 | 0.116 ± 0.008 |
+| Tham chiếu | Con người (leave-one-out) | 25.5 | 0.177 | 0.207 |
+
+Bảng 2. So sánh theo cặp trên Kendall τ (hiệu A − B, 50 video).
+
+| A | B | Hiệu τ | KTC 95% | p (Wilcoxon) | A thắng (video) | A thắng (lần chia) |
+|---|---|---|---|---|---|---|
+| Video-only (heuristic) | Ngẫu nhiên | +0.091 | [0.061, 0.121] | < 10⁻⁶ | 39/50 | – |
+| GBM âm thanh + hình | GBM chỉ hình | +0.014 | [0.002, 0.027] | 0.028 | 28/50 | 19/20 |
+| Ridge âm thanh + hình | Ridge chỉ hình | −0.008 | [−0.017, 0.003] | 0.042 | 19/50 | 0/20 |
+| GBM âm thanh + hình | Video-only (heuristic) | −0.002 | [−0.020, 0.014] | 1.00 | 25/50 | – |
+| GBM âm thanh + hình | Ridge chỉ hình | −0.003 | [−0.019, 0.012] | 0.67 | 29/50 | 7/20 |
+| GBM âm thanh + hình | Chỉ chuyển động vật thể | −0.014 | [−0.032, 0.005] | 0.23 | 23/50 | – |
 
 Để tham khảo, Otani et al. (2019) báo cáo trên TVSum: dppLSTM τ = 0.042 / ρ = 0.055 và DR-DSN τ = 0.020 /
 ρ = 0.026. Điều kiện đo không hoàn toàn giống (bài báo đo theo frame), nên đây chỉ là mốc so sánh tương đối.
@@ -326,21 +346,25 @@ Bảng 1. Kết quả trung bình trên 50 video TVSum (± độ lệch chuẩn 
 **Nhận xét:**
 
 1. **Mọi phương pháp dùng hình ảnh đều vượt xa ngẫu nhiên.** Ví dụ Video-only heuristic có τ = 0.090 so với
-   −0.001 của ngẫu nhiên (kiểm định Wilcoxon theo cặp trên 50 video, p < 10⁻⁶). Hệ thống đạt khoảng **55% mức
-   đồng thuận giữa người với người** (0.098 / 0.177), trong khi chỉ dùng đặc trưng thủ công và chạy trên CPU.
-2. **F-score knapsack ít phân biệt**: điểm ngẫu nhiên đã đạt F1 = 15.4%, và khoảng cách giữa các phương pháp chỉ
+   −0.001 của ngẫu nhiên (Wilcoxon theo cặp trên 50 video, p < 10⁻⁶). Hệ thống đạt khoảng **một nửa mức đồng thuận giữa
+   người với người** (0.087–0.090 so với 0.177), trong khi chỉ dùng đặc trưng thủ công và chạy trên CPU.
+2. **F-score knapsack ít phân biệt**: điểm ngẫu nhiên đã đạt F1 = 15.3%, và khoảng cách giữa các phương pháp chỉ
    vài điểm phần trăm. Kết quả này khớp với nhận định của Otani et al., nên nhóm dùng τ/ρ làm chỉ số chính.
 3. **Âm thanh đơn lẻ yếu trên TVSum** (τ = 0.015). TVSum là video do người dùng tự quay, thường có nhạc nền hoặc
    lời thuyết minh đều đều, và không có tiếng khán giả như video thể thao.
 4. **Late fusion cộng điểm âm thanh không giúp ích trên TVSum.** Đường quét trọng số (Hình 3) cho thấy τ gần như
    không đổi khi w_a ≤ 0.3, rồi giảm dần khi w_a tăng. Đây là lý do preset *Sự kiện / Vlog* dùng w_a = 0.3.
-5. **Learned fusion khai thác được âm thanh.** Cùng là mô hình GBM, thêm đặc trưng âm thanh vào đặc trưng hình
-   nâng τ từ 0.073 lên **0.098 (+34%)**. Mức cải thiện này xuất hiện ở **cả 10/10 thể loại** và có ý nghĩa thống
-   kê (Wilcoxon theo cặp, **p = 0.010**). Âm thanh đứng một mình gần như vô dụng (τ = 0.003), nhưng khi đặt cạnh
-   hình ảnh nó trở thành **ngữ cảnh bổ trợ**. Đây chính là lợi ích của kết hợp đa phương thức ở mức đặc trưng
-   (early fusion) so với cộng điểm (late fusion).
-6. Với chỉ 50 video huấn luyện, mô hình học mới ngang bằng thiết kế thủ công tốt. Nhóm kỳ vọng
-   khoảng cách sẽ lớn hơn khi có thêm dữ liệu.
+5. **Lợi ích của âm thanh phụ thuộc vào mô hình.** Với GBM, thêm đặc trưng âm thanh nâng τ từ 0.073 lên 0.087 (+19%,
+   p = 0.028), đúng hướng ở 19/20 lần chia và cả 10/10 thể loại, dù ở vài thể loại mức tăng rất nhỏ. Với Ridge, thêm âm
+   thanh lại **giảm** τ từ 0.090 xuống 0.082 (p = 0.042, cả 20/20 lần chia). Một cách giải thích hợp lý (nhóm chưa kiểm
+   chứng riêng) là âm thanh chỉ có ích khi xét **cùng** hình ảnh: GBM học được tương tác phi tuyến, mô hình tuyến tính
+   thì không. Âm thanh đứng một mình gần
+   như vô dụng (τ = 0.004). Các giá trị p ở đây gần ngưỡng 0.05 và chưa hiệu chỉnh cho nhiều phép so sánh, nên chỉ nên
+   xem là bằng chứng ở mức vừa phải.
+6. **Chưa mô hình học nào vượt heuristic hình ảnh.** GBM âm thanh + hình (τ = 0.087) tương đương Video-only heuristic
+   (0.090; p = 1.00), còn F1 thấp hơn (18.7% so với 21.0%, p = 0.047). Riêng đặc trưng chuyển động vật thể đã đạt
+   τ = 0.101 (Bảng 3). Với chỉ 50 video huấn luyện, mô hình học mới ngang bằng thiết kế thủ công tốt; cần thêm dữ liệu
+   để biết học máy có lợi hơn hay không.
 
 ![Quét trọng số late fusion](../results/figures/fig3_weight_sweep.png)
 
@@ -348,7 +372,7 @@ Bảng 1. Kết quả trung bình trên 50 video TVSum (± độ lệch chuẩn 
 
 ![Kendall τ theo thể loại](../results/figures/fig4_per_category.png)
 
-- **Âm thanh có ích** ở *Flash mob* (heuristic audio τ = 0.046 trong khi video chỉ −0.009: khoảnh khắc nhạc nổi
+- **Âm thanh có ích** ở *Flash mob* (heuristic audio τ = 0.046 trong khi video chỉ −0.008: khoảnh khắc nhạc nổi
   lên là lúc màn nhảy bắt đầu), *Diễu hành* và *Parkour* (tiếng đám đông, tiếng va chạm).
 - **Âm thanh gây hại** ở video hướng dẫn: *Làm sandwich* (τ = −0.072) và *Thay lốp xe* (−0.055). Người quay nói
   liên tục, nên âm lượng to không trùng với lúc có hành động quan trọng.
@@ -362,23 +386,23 @@ preset riêng: bóng đá dùng w_a = 0.65 vì tiếng khán giả là tín hi�
 
 ![Ablation đặc trưng](../results/figures/fig5_feature_ablation.png)
 
-Bảng 2. Dùng riêng từng đặc trưng (đã làm mượt) làm điểm số.
+Bảng 3. Dùng riêng từng đặc trưng (đã làm mượt) làm điểm số.
 
 | Đặc trưng | Modality | F1 (%) | Kendall τ |
 |---|---|---|---|
 | Chuyển động vật thể (optical flow − median) | Hình | 21.0 | **0.101** |
-| Chuyển động camera (median flow) | Hình | 19.8 | 0.084 |
-| Edge Change Ratio | Hình | 19.3 | 0.078 |
+| Chuyển động camera (median flow) | Hình | 19.8 | 0.085 |
+| Edge Change Ratio | Hình | 19.2 | 0.078 |
 | Khoảng cách histogram HSV | Hình | 19.9 | 0.068 |
 | Năng lượng 1.5–4 kHz | Âm thanh | 16.6 | 0.025 |
-| Mật độ chuyển cảnh | Hình | 18.2 | 0.024 |
-| Âm lượng (dB) | Âm thanh | 15.4 | 0.019 |
+| Mật độ chuyển cảnh | Hình | 18.1 | 0.025 |
+| Âm lượng (dB) | Âm thanh | 15.3 | 0.019 |
 | Độ vọt âm lượng | Âm thanh | 15.9 | 0.002 |
-| Spectral flux | Âm thanh | 13.7 | −0.001 |
+| Spectral flux | Âm thanh | 13.8 | −0.001 |
 
 - Việc **tách chuyển động camera khỏi chuyển động vật thể** có giá trị: chuyển động vật thể là đặc trưng đơn lẻ
-  mạnh nhất (0.101), mạnh hơn chuyển động camera (0.084).
-- **Mật độ chuyển cảnh** yếu trên TVSum (0.024) vì video người dùng tự quay ít cắt cảnh. Ngược lại, đặc trưng này
+  mạnh nhất (0.101), mạnh hơn chuyển động camera (0.085).
+- **Mật độ chuyển cảnh** yếu trên TVSum (0.025) vì video người dùng tự quay ít cắt cảnh. Ngược lại, đặc trưng này
   được thiết kế cho truyền hình thể thao, nơi replay và cắt cảnh dồn dập sau bàn thắng.
 - Trong các đặc trưng âm thanh, **năng lượng 1.5–4 kHz** (dải hò reo, huýt sáo) mang nhiều thông tin nhất.
 
@@ -394,7 +418,7 @@ vùng quan trọng ở giây 45–55, 75, 85–90 và 100–115, và đúng vùn
 
 Video 60 s có hai pha gay cấn biết trước (15–21 s và 40–46 s). Mỗi pha có vật thể chuyển động nhanh, cắt cảnh mỗi
 giây và tiếng ồn dải 1.5–4 kHz. Với preset *Sự kiện* và thời lượng mục tiêu 12 s, hệ thống tìm đúng cả hai pha:
-**Precision 0.95, Recall 0.97, F1 0.96, IoU 0.92** (`scripts/evaluate_custom.py --preset event`). Bộ 37 test tự động
+**Precision 0.95, Recall 0.97, F1 0.96, IoU 0.92** (`scripts/evaluate_custom.py --preset event`). Bộ 45 test tự động
 (`pytest tests`) kiểm tra:
 - điểm âm thanh và điểm hình đều cao hơn hơn 2 lần trong đoạn highlight;
 - bộ phát hiện chuyển cảnh bắt được ít nhất 4 lần cắt;
@@ -406,19 +430,20 @@ giây và tiếng ồn dải 1.5–4 kHz. Với preset *Sự kiện* và thời 
   hiển thị video đã xuất khi các đoạn được chọn đã thay đổi;
 - lệnh tạo video mẫu khớp ground truth và mô hình khớp phiên bản scikit-learn đã cài;
 - đầu vào bất thường: cache hỏng được tính lại, video hỏng hoặc tải thiếu được cảnh báo, hai file tải lên trùng tên
-  không bị nhầm lẫn.
+  không bị nhầm lẫn;
+- cách chia fold lặp lại và kiểm định theo cặp dùng trong benchmark.
 
 ### 4.8. Tốc độ xử lý (CPU, không GPU)
 
-Máy thử nghiệm là laptop 12 luồng, Windows 11.
+Máy thử nghiệm là laptop Intel Core i7-13650HX (14 nhân, 20 luồng), Windows 11.
 
 | Hạng mục | Kết quả |
 |---|---|
-| Trích đặc trưng toàn bộ TVSum (210 phút video), 6 tiến trình song song | **154 s** |
-| Tốc độ trên 1 tiến trình | ≈ **15–23× thời gian thực** (video 10 phút ≈ 30–40 s) |
-| Tỷ lệ thời gian: nhánh âm thanh / nhánh hình | ≈ 12% / 88% (optical flow tốn nhất) |
+| Trích đặc trưng toàn bộ TVSum (210 phút video), 6 tiến trình song song | **83 s** |
+| Tốc độ của mỗi tiến trình (khi chạy 6 tiến trình song song) | ≈ **19–35× thời gian thực**, trung bình 28× (video 10 phút ≈ 20–30 s); mỗi tiến trình dùng tối đa 2 luồng OpenCV |
+| Tỷ lệ thời gian: nhánh âm thanh / nhánh hình | ≈ 10% / 90% (optical flow tốn nhất) |
 | Chọn đoạn khi kéo thanh trượt (đặc trưng đã cache) | vài mili giây |
-| Cắt ghép FFmpeg highlight 48 s từ video 3.6 phút | ≈ 3 s |
+| Cắt ghép FFmpeg highlight 48 s từ video 3.6 phút | ≈ 3 s (đo trên laptop 12 luồng) |
 | Huấn luyện Learned Fusion (≈ 25 000 mẫu × 27 chiều) | vài giây |
 
 ---
@@ -457,10 +482,10 @@ khi kéo thanh trượt chỉ phần chọn đoạn (vài mili giây) được c
      Selection, Video Summarization;
    - nén: H.264, AAC, FFmpeg.
 2. Đã tích hợp hai dạng dữ liệu vào **mô hình AI** (Learned Fusion) và đánh giá nghiêm túc trên benchmark chuẩn
-   **TVSum** theo giao thức của các bài báo, với cross-validation theo video và kiểm định thống kê.
-3. Kết quả: hệ thống đạt **Kendall τ = 0.098** (khoảng 55% mức đồng thuận giữa người với người), vượt xa baseline
-   ngẫu nhiên. Việc thêm âm thanh vào mô hình học cải thiện τ thêm 34% ở cả 10/10 thể loại (p = 0.01). Toàn bộ
-   chạy trên CPU laptop, nhanh khoảng 15–23 lần thời gian thực.
+   **TVSum** theo giao thức của các bài báo, với cross-validation theo video lặp lại 20 lần và kiểm định thống kê.
+3. Kết quả: hệ thống đạt **Kendall τ ≈ 0.09** (khoảng một nửa mức đồng thuận giữa người với người), vượt xa baseline
+   ngẫu nhiên. Thêm âm thanh giúp mô hình GBM (τ +19%, p = 0.028) nhưng không giúp Ridge, và chưa mô hình học nào vượt
+   heuristic hình ảnh. Toàn bộ chạy trên CPU laptop, nhanh khoảng 19–35 lần thời gian thực với một tiến trình.
 4. Đã có ứng dụng web tương tác dùng được ngay, với preset cho bóng đá, esports và sự kiện.
 
 ### 6.2. Hạn chế

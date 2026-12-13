@@ -18,8 +18,8 @@ Video → (FFmpeg) tách audio 16 kHz mono + lấy frame 2 fps 320 px → nhánh
 *(Code: [src/pipeline.py](../src/pipeline.py), hàm `analyze` và `select_highlights`.)*
 
 **Q4. Chạy trên CPU có nhanh không? Tối ưu thế nào?**
-Có. Trên 1 nhân CPU, hệ thống chạy nhanh **15–23 lần thời gian thực**: video 10 phút mất khoảng 30–40 s. Toàn bộ
-TVSum (210 phút) chạy 6 tiến trình song song mất 154 s. Ba kỹ thuật tối ưu chính:
+Có. Với 1 tiến trình (OpenCV dùng 2 luồng), hệ thống chạy nhanh **19–35 lần thời gian thực**: video 10 phút mất khoảng 20–30 s. Toàn bộ
+TVSum (210 phút) chạy 6 tiến trình song song mất 83 s. Ba kỹ thuật tối ưu chính:
 1. Lấy mẫu **2 fps** thay vì 25–30 fps, nhờ vậy giảm số frame cần xử lý khoảng 15 lần.
 2. Thu nhỏ frame về **320 px** chiều ngang, nên optical flow chạy nhanh hơn khoảng 20 lần so với 1080p.
 3. Đọc frame và audio qua **pipe của FFmpeg**, không ghi file tạm. Kết quả phân tích được **cache** theo nội dung file, nên khi kéo thanh trượt trên giao diện thì không phải tính lại.
@@ -135,7 +135,7 @@ Otani et al. (CVPR 2019) chỉ ra rằng F-score kiểu knapsack **ít nhạy**:
 Lấy từng người trong 20 người, coi người đó như một "mô hình" rồi so với 19 người còn lại. Con số này cho biết **mức đồng thuận giữa người với người**, tức giới hạn trên thực tế mà một mô hình có thể đạt.
 
 **Q34. Learned Fusion huấn luyện thế nào? Có bị overfit/"học tủ" không?**
-Đầu vào là 9 đặc trưng (4 âm thanh, 5 hình ảnh) cộng thêm các phiên bản làm mượt ở 2 thang thời gian (2 s và 8 s), tổng cộng 27 chiều mỗi bước 0.5 s. Nhãn là **thứ hạng (percentile)** của điểm trung bình 20 người trong từng video. Hai mô hình được dùng là **Ridge Regression** và **HistGradientBoosting**. Đánh giá bằng **5-fold cross-validation theo video**: mỗi fold có 1 video của mỗi thể loại, và **video dùng để test không bao giờ xuất hiện trong tập train**, nên không có chuyện học tủ. Trọng số w_a của late fusion cũng được chọn trên 4 fold train rồi đánh giá trên fold còn lại.
+Đầu vào là 9 đặc trưng (4 âm thanh, 5 hình ảnh) cộng thêm các phiên bản làm mượt ở 2 thang thời gian (2 s và 8 s), tổng cộng 27 chiều mỗi bước 0.5 s. Nhãn là **thứ hạng (percentile)** của điểm trung bình 20 người trong từng video. Hai mô hình được dùng là **Ridge Regression** và **HistGradientBoosting**. Đánh giá bằng **5-fold cross-validation theo video**: mỗi fold có 1 video của mỗi thể loại, và **video dùng để test không bao giờ xuất hiện trong tập train**, nên không có chuyện học tủ. Trọng số w_a của late fusion cũng được chọn trên 4 fold train rồi đánh giá trên fold còn lại. Toàn bộ quy trình được **lặp lại với 20 cách chia fold** và báo cáo trung bình ± độ lệch chuẩn, vì với 50 video một lần chia có thể may hoặc rủi. Điểm cần nói thật: siêu tham số của GBM được chọn bằng CV trên chính TVSum nên điểm của GBM có thể hơi lạc quan.
 
 **Q35. Vì sao không dùng deep learning (CNN/Transformer)?**
 (1) TVSum chỉ có 50 video, quá ít để huấn luyện mạng sâu từ đầu. (2) Đồ án yêu cầu chạy CPU nhanh trên laptop. (3) Đặc trưng thủ công **giải thích được**: hệ số Ridge cho biết đặc trưng nào quan trọng. Hướng mở rộng là thay đặc trưng thủ công bằng embedding pretrained (CLIP cho ảnh, PANNs/YAMNet cho âm thanh), chi tiết trong báo cáo, mục *Hướng phát triển*.
@@ -153,26 +153,35 @@ Lấy từng người trong 20 người, coi người đó như một "mô hình
 - Trên TVSum, nhiều video là cảnh hướng dẫn (thay lốp xe, làm sandwich) có nhạc nền đều đều, nên âm thanh gần như vô dụng. Đây là lý do cần fusion.
 
 **Q38. Nếu thầy đưa 1 video bất kỳ, demo được không?**
-Được. Trên giao diện, chọn "Tải lên", chọn preset rồi bấm "Phân tích". Một video 10 phút mất khoảng 30–40 giây xử lý. Sau đó có thể kéo thanh trượt để xem kết quả thay đổi tức thì, nhờ đặc trưng đã được cache.
+Được. Trên giao diện, chọn "Tải lên", chọn preset rồi bấm "Phân tích". Một video 10 phút mất khoảng 20–30 giây xử lý. Sau đó có thể kéo thanh trượt để xem kết quả thay đổi tức thì, nhờ đặc trưng đã được cache.
 
 **Q39. Mỗi thành viên làm phần nào?**
 - A: `audio_analyzer.py`, `evaluate.py`, `learned_fusion.py`, `scripts/run_benchmark.py`, chương Âm thanh và Đánh giá trong báo cáo.
 - B: `video_analyzer.py`, `fusion_cutter.py`, `pipeline.py`, `app.py`, chương Video, Fusion và Demo.
 
 **Q40a. Kết quả chính trên TVSum là gì? Có tốt không? [A]**
-Learned GBM (âm thanh + hình) đạt **Kendall τ = 0.098, Spearman ρ = 0.130**. So sánh:
-- con người với nhau đạt τ = 0.177, nên hệ thống đạt khoảng 55% mức này;
-- ngẫu nhiên đạt τ ≈ 0;
+Heuristic hình ảnh đạt **Kendall τ = 0.090**; Learned GBM (âm thanh + hình) đạt **τ = 0.087 ± 0.006, Spearman
+ρ = 0.116 ± 0.008** (± là độ lệch chuẩn giữa 20 lần chia fold). So sánh:
+- con người với nhau đạt τ = 0.177, nên hệ thống đạt khoảng một nửa mức này;
+- ngẫu nhiên đạt τ ≈ 0 (p < 10⁻⁶);
 - theo Otani et al. (2019), các mô hình deep learning dppLSTM và DR-DSN chỉ đạt τ = 0.042 và 0.020 (đo theo frame,
   không hoàn toàn cùng điều kiện).
 
 Như vậy, với đặc trưng thủ công chạy trên CPU, kết quả của nhóm là hợp lý.
 
-**Q40b. Sao Video-only heuristic có F1 cao nhất (21.0%) mà nhóm lại nói Learned GBM tốt nhất?**
-Nhóm dùng Kendall τ làm chỉ số chính, vì F1 knapsack ít phân biệt: ngẫu nhiên đã đạt 15.4%, và knapsack ưu tiên các
-shot ngắn (Otani 2019). Nói trung thực thì Learned GBM (τ = 0.098) so với Video-only heuristic (τ = 0.090) **chưa
-khác biệt có ý nghĩa thống kê** (p = 0.28). Kết luận chắc chắn là: *trong cùng một mô hình học, thêm âm thanh cải
-thiện rõ rệt* (0.073 → 0.098, p = 0.01, 10/10 thể loại).
+**Q40b. Mô hình học máy có tốt hơn heuristic không? Âm thanh có thật sự giúp ích không?**
+- **Học máy chưa tốt hơn heuristic.** GBM âm thanh + hình (τ = 0.087) tương đương Video-only heuristic (0.090; p = 1.00),
+  còn F1 thấp hơn (18.7% so với 21.0%). Riêng chuyển động vật thể đã đạt τ = 0.101. Lý do chính là chỉ có 50 video huấn
+  luyện.
+- **Âm thanh giúp GBM nhưng không giúp Ridge.** GBM tăng τ từ 0.073 lên 0.087 (+19%, p = 0.028, 19/20 lần chia); Ridge
+  giảm từ 0.090 xuống 0.082 (p = 0.042). Giải thích hợp lý nhất là GBM học được tương tác phi tuyến giữa âm thanh và
+  hình, còn mô hình tuyến tính thì không; nhóm chưa kiểm chứng riêng điều này.
+- Dùng Kendall τ làm chỉ số chính vì F1 knapsack ít phân biệt: ngẫu nhiên đã đạt 15.3%, và knapsack ưu tiên các shot
+  ngắn (Otani 2019).
+
+**Q40b′. Vì sao phải lặp lại cross-validation 20 lần?**
+Vì τ của GBM dao động từ 0.074 đến 0.098 chỉ do đổi cách chia fold. Nếu chỉ báo cáo một lần chia, con số có thể cao do
+may mắn. Trung bình 20 lần kèm độ lệch chuẩn phản ánh đúng hơn chất lượng thật.
 
 **Q40c. Vì sao âm thanh yếu trên TVSum mà nhóm vẫn đặt w_a = 0.65 cho bóng đá?**
 TVSum là video người dùng tự quay, có nhạc nền hoặc lời thuyết minh, và không có khán giả. Phân tích theo thể loại

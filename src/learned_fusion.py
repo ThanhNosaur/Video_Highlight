@@ -50,7 +50,7 @@ def build_features(audio: dict, video: dict, hop_s: float, include_audio=True, i
     return np.concatenate([base, *ctx], axis=1)
 
 
-def make_model(kind: str = "gbm"):
+def make_model(kind: str = "gbm", seed: int = 0):
     from sklearn.ensemble import HistGradientBoostingRegressor
     from sklearn.linear_model import Ridge
     from sklearn.pipeline import make_pipeline
@@ -61,7 +61,7 @@ def make_model(kind: str = "gbm"):
     # Regularize mạnh (lá >= 200 mẫu, sâu 3): chỉ 50 video -> tránh học thuộc nhiễu của từng video.
     # Siêu tham số chọn bằng 5-fold CV trên TVSum (xem báo cáo, mục 4).
     return HistGradientBoostingRegressor(max_iter=150, max_depth=3, learning_rate=0.05,
-                                         min_samples_leaf=200, random_state=0)
+                                         min_samples_leaf=200, random_state=seed)
 
 
 def make_target(mean_user_score: np.ndarray) -> np.ndarray:

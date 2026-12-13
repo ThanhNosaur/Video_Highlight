@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import kendalltau, spearmanr
+from scipy.stats import kendalltau, spearmanr, wilcoxon
 
 from .fusion_cutter import select_by_knapsack, segments_to_mask
 
@@ -59,6 +59,35 @@ def load_ground_truth(path: str | Path) -> dict[str, list[tuple[float, float]]]:
     """Format: {"video.mp4": [[start_s, end_s], ...], ...}"""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     return {k: [tuple(map(float, iv)) for iv in v] for k, v in data.items() if not k.startswith("_")}
+
+
+# --------------------------------------------------------------------------- #
+# Cross-validation lặp lại & kiểm định
+# --------------------------------------------------------------------------- #
+def assign_folds(categories: dict[str, str], repeat: int = 0, n_folds: int = 5) -> dict[str, int]:
+    """Chia fold phân tầng theo thể loại (mỗi fold có 1 video / thể loại với TVSum): {video_id: fold}.
+
+    repeat = 0 chia theo thứ tự tên; repeat >= 1 xáo trộn trong từng thể loại (tái lập được). Chạy nhiều lần chia
+    để biết điểm CV dao động bao nhiêu, vì với 50 video một lần chia duy nhất có thể may hoặc rủi.
+    """
+    rng = np.random.default_rng(repeat)
+    folds = {}
+    for cat in sorted(set(categories.values())):
+        vids = sorted(v for v, c in categories.items() if c == cat)
+        if repeat:
+            rng.shuffle(vids)
+        folds.update({v: i % n_folds for i, v in enumerate(vids)})
+    return folds
+
+
+def paired_test(a, b, n_boot: int = 10_000) -> dict:
+    """So sánh 2 phương pháp theo cặp trên cùng tập video: hiệu trung bình a - b, khoảng tin cậy 95% (bootstrap
+    theo video), p-value Wilcoxon signed-rank và số video a thắng."""
+    d = np.asarray(a, float) - np.asarray(b, float)
+    boot = d[np.random.default_rng(0).integers(0, len(d), (n_boot, len(d)))].mean(axis=1)
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    return {"diff": float(d.mean()), "ci_low": float(lo), "ci_high": float(hi),
+            "p_value": float(wilcoxon(d).pvalue), "wins": int((d > 0).sum()), "n": len(d)}
 
 
 # --------------------------------------------------------------------------- #

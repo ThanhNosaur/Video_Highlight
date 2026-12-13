@@ -64,12 +64,12 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
       `uv run python scripts/evaluate_custom.py --preset football`.
 - [ ] Đọc lại báo cáo, chỉnh văn phong; xuất Word/PDF nếu thầy yêu cầu nộp file.
 - [ ] Mỗi người ôn phần vấn đáp của mình; tập demo (mở web → chọn video → phân tích → kéo slider → xuất video).
-- [ ] (Tùy chọn) Khởi tạo git & đẩy lên GitHub. `.gitignore` đã loại `.venv`, `.cache`, `outputs`, `data/` (TVSum
+- [x] Khởi tạo git & đẩy lên GitHub. `.gitignore` đã loại `.venv`, `.cache`, `outputs`, `data/` (TVSum
       **không được phép phân phối lại**).
 
 ## 6. Môi trường đã kiểm tra
 
-- Windows 11, Python 3.11.9, FFmpeg 9.0.2 (Gyan) trên PATH, CPU 12 luồng, không GPU.
+- Windows 11, Python 3.12, FFmpeg 9.1 (Gyan) trên PATH, CPU i7-13650HX (20 luồng), không dùng GPU.
 - Môi trường `.venv` được quản lý bằng `uv sync --locked` từ `pyproject.toml` và `uv.lock`. Lưu ý console Windows mặc định cp1252 → các script đã tự ép UTF-8
   (`setup_console()`), nếu vẫn lỗi in tiếng Việt thì đặt `set PYTHONIOENCODING=utf-8`.
 
