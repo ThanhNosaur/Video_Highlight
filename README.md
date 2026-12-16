@@ -122,7 +122,8 @@ uv run python -m src.pipeline duong_dan_video.mp4 --ratio 0.25
 uv run pytest tests -v
 ```
 
-(d) Tạo lại video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s):
+(d) Tạo video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s). Thư mục `sample_data/` không có trên Git;
+lệnh này tạo video cùng `sample_data/ground_truth.json` (nhãn của video mẫu):
 
 ```bash
 uv run python -m src.synthetic sample_data/synthetic_demo.mp4
@@ -184,8 +185,8 @@ CV với 20 cách chia fold (đổi bằng `--repeats`). Thư mục `results/` c
 điểm từng video, điểm từng lần chia fold (`olympic_repeated_cv.csv`) và so sánh theo cặp (`olympic_significance.csv`,
 p Wilcoxon).
 
-Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng lệnh dưới. Ngân sách bằng tổng thời lượng ground-truth;
-Audio-only đạt F1 1.000, Video-only 0.958, Multimodal Fusion (0.5/0.5) 1.000:
+Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng lệnh dưới, sau khi tạo video mẫu ở bước (d). Ngân sách
+bằng tổng thời lượng ground-truth; Audio-only đạt F1 1.000, Video-only 0.958, Multimodal Fusion (0.5/0.5) 1.000:
 
 ```bash
 uv run python scripts/evaluate_custom.py
@@ -235,7 +236,7 @@ CS232_VideoHighlight/
 │   ├── BAO_CAO.md             # Báo cáo đồ án
 │   ├── VAN_DAP.md             # Hơn 40 câu hỏi ôn vấn đáp kèm đáp án
 │   └── PLAN_v1_goc.md         # Kế hoạch ban đầu (lưu lại để đối chiếu)
-├── sample_data/               # Video mẫu + ground_truth.json
+├── sample_data/               # Video mẫu + ground_truth.json (chỉ để ở máy, tạo bằng src.synthetic)
 └── Slide CS232/               # Slide bài giảng của môn (chỉ để ở máy, không đưa lên GitHub)
 ```
 

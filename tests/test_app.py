@@ -9,20 +9,18 @@ from streamlit.testing.v1 import AppTest
 from src.pipeline import ROOT
 from src.utils import run_cmd
 
-DEMO = ROOT / "sample_data" / "synthetic_demo.mp4"          # 60 s, 25 fps; highlight thật ở 15–21 s và 40–46 s
-
-
-def make_app(tmp_path, olympic: bool = True, sample=(DEMO,)) -> AppTest:
-    """Bản sao app.py trong thư mục tạm, kèm bộ Olympic giả gồm 1 video test (London 2017) có nhãn."""
+def make_app(tmp_path, demo, olympic: bool = True, sample=None) -> AppTest:
+    """Bản sao app.py trong thư mục tạm, kèm bộ Olympic giả gồm 1 video test (London 2017) có nhãn.
+    `demo`: video mẫu 60 s (highlight thật ở 15–21 s, 40–46 s); `sample`: video đặt vào sample_data/ (mặc định demo)."""
     shutil.copy(ROOT / "app.py", tmp_path / "app.py")
     (tmp_path / "sample_data").mkdir()
-    for v in sample:
+    for v in (demo,) if sample is None else sample:
         shutil.copy(v, tmp_path / "sample_data")
     if olympic:
         root = tmp_path / "data" / "olympic_highlights"
         (root / "Long Jump").mkdir(parents=True)
         (root / "videos").mkdir()
-        shutil.copy(DEMO, root / "videos" / "long_jump_9.mp4")
+        shutil.copy(demo, root / "videos" / "long_jump_9.mp4")
         rows = [("Not a highlight", 0, 374), ("Highlight", 375, 524), ("Not a highlight", 525, 999),
                 ("Highlight", 1000, 1149), ("Not a highlight", 1150, 1499)]
         (root / "Long Jump" / "long_jump_9.csv").write_text(
@@ -34,8 +32,8 @@ def make_app(tmp_path, olympic: bool = True, sample=(DEMO,)) -> AppTest:
     return AppTest.from_file(str(tmp_path / "app.py"), default_timeout=180)
 
 
-def test_labelled_video_shows_scores_and_comparison(tmp_path):
-    app = make_app(tmp_path).run()
+def test_labelled_video_shows_scores_and_comparison(tmp_path, demo_video):
+    app = make_app(tmp_path, demo_video).run()
     assert not app.exception
     video = next(s for s in app.sidebar.selectbox if s.label == "Video")
     assert "TEST" in video.format_func(video.value)
@@ -48,8 +46,8 @@ def test_labelled_video_shows_scores_and_comparison(tmp_path):
     assert any("Mô hình AI" in str(df.value) or "Chỉ hình ảnh" in str(df.value) for df in app.dataframe)
 
 
-def test_app_without_olympic_data_still_lists_sample_videos(tmp_path):
-    app = make_app(tmp_path, olympic=False).run()
+def test_app_without_olympic_data_still_lists_sample_videos(tmp_path, demo_video):
+    app = make_app(tmp_path, demo_video, olympic=False).run()
     assert not app.exception
     source = next(r for r in app.sidebar.radio if r.label == "Nguồn video")
     assert "Bộ Olympic Highlights" not in source.options
@@ -63,8 +61,8 @@ def silent_video(tmp_path):
     return path
 
 
-def test_audio_only_on_silent_video_warns(tmp_path, silent_video):
-    app = make_app(tmp_path, olympic=False, sample=(silent_video,))
+def test_audio_only_on_silent_video_warns(tmp_path, demo_video, silent_video):
+    app = make_app(tmp_path, demo_video, olympic=False, sample=(silent_video,))
     app.query_params["video"] = "sample_data/silent.mp4"
     app.run()
     next(r for r in app.sidebar.radio if r.label == "Cách chấm điểm S(t)").set_value("Chỉ âm thanh").run()
@@ -72,8 +70,8 @@ def test_audio_only_on_silent_video_warns(tmp_path, silent_video):
     assert any("không có âm thanh" in w.value for w in app.warning)
 
 
-def test_picking_olympic_video_after_link_keeps_the_choice(tmp_path, silent_video):
-    app = make_app(tmp_path)                                                  # long_jump_9: 60 s
+def test_picking_olympic_video_after_link_keeps_the_choice(tmp_path, demo_video, silent_video):
+    app = make_app(tmp_path, demo_video)                                                  # long_jump_9: 60 s
     root = tmp_path / "data" / "olympic_highlights"
     for vid, seconds in (("long_jump_7", 5), ("long_jump_8", 10)):
         run_cmd(["ffmpeg", "-y", "-v", "error", "-i", str(silent_video), "-t", str(seconds), "-c", "copy",

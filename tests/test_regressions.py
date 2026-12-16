@@ -90,8 +90,8 @@ def open_app(tmp_path, video) -> AppTest:
     return app.run()
 
 
-def test_app_hides_render_after_segments_change(tmp_path):
-    app = open_app(tmp_path, ROOT / "sample_data" / "synthetic_demo.mp4")
+def test_app_hides_render_after_segments_change(demo_video, tmp_path):
+    app = open_app(tmp_path, demo_video)
     next(b for b in app.button if "Cắt & ghép" in b.label).click().run()
     assert len(app.success) == 1
 

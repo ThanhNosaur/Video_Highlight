@@ -18,3 +18,6 @@ CLAUDE.md
 
 # Sổ ghi tiến độ của agent khi chạy kế hoạch
 .superpowers/
+
+# Video mẫu, clip tự thêm để thử (tạo lại video tổng hợp: uv run python -m src.synthetic)
+sample_data/
