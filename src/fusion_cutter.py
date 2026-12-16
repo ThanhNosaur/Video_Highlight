@@ -8,7 +8,7 @@ Hai chiến lược chọn đoạn:
                            -> dùng cho demo (highlight thể thao: mỗi pha bóng = 1 đỉnh).
   2. `select_by_knapsack`: chia video thành các shot (từ Shot Boundary Detection), chọn tập shot có
                            tổng điểm lớn nhất với ràng buộc tổng thời lượng <= 15% (bài toán cái túi 0/1)
-                           -> giao thức chuẩn của benchmark Video Summarization (TVSum/SumMe).
+                           -> cách chọn quen thuộc trong bài toán Video Summarization.
 """
 from __future__ import annotations
 
@@ -187,7 +187,7 @@ def knapsack_select(values: np.ndarray, weights: np.ndarray, capacity: int) -> n
 
 
 def select_by_knapsack(score: np.ndarray, hop_s: float, shots, budget_ratio: float = 0.15) -> np.ndarray:
-    """Giao thức TVSum: điểm shot = trung bình S(t) trong shot; chọn shot bằng knapsack 15%.
+    """Điểm shot = trung bình S(t) trong shot; chọn tập shot bằng knapsack với tổng thời lượng <= budget_ratio.
 
     Trả về mask nhị phân theo từng bước thời gian (độ dài = len(score)).
     """

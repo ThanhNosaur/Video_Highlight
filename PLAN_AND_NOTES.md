@@ -3,6 +3,10 @@
 > **Đọc file này đầu tiên.** Bản kế hoạch gốc (v1) được lưu ở [.docs/PLAN_v1_goc.md](.docs/PLAN_v1_goc.md).
 > Trạng thái hiện tại: **toàn bộ code, đánh giá, demo, báo cáo nháp, bộ câu hỏi vấn đáp đã xong.** Phần còn lại cho
 > nhóm làm nằm ở mục 5 (*Việc còn lại*).
+>
+> **Cập nhật 2026-12-17:** benchmark TVSum đã được thay bằng **Olympic Highlights**: 16 video huấn luyện và CV,
+> 4 video giải London 2017 làm test (SportCLIP thử rồi bỏ vì cách quay khác hẳn), metric F1 theo frame, F1 theo lượt thi và AP. Các mục nhắc tới TVSum bên dưới là lịch sử của bản v2;
+> cách chạy hiện tại xem README mục 3. Báo cáo và câu hỏi vấn đáp trong `.docs/` cần cập nhật số liệu mới.
 
 ---
 

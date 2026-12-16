@@ -62,7 +62,7 @@ PRESETS: dict[str, dict] = {
     "event": dict(
         label="🎉 Sự kiện / Vlog", w_audio=0.3, w_video=0.7, pre_pad=3.0, post_pad=3.0,
         target_duration=45.0, min_peak_distance_s=6.0,
-        note="Video đời thường (diễu hành, flash mob, thú cưng...) – cấu hình tinh chỉnh trên TVSum.",
+        note="Video đời thường (diễu hành, flash mob, thú cưng...): ưu tiên tín hiệu hình ảnh.",
     ),
     "custom": dict(label="⚙️ Tùy chỉnh", note="Tự kéo thanh trượt."),
 }

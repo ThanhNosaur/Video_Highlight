@@ -139,7 +139,8 @@ base = preset_params(preset_key)
 st.sidebar.caption(PRESETS[preset_key].get("note", ""))
 
 model_bundle = get_model()
-scorer_opts = ["Late fusion (trọng số tay)"] + (["AI Learned Fusion (huấn luyện trên TVSum)"] if model_bundle else [])
+trained_on = (model_bundle or {}).get("meta", {}).get("trained_on", "nhãn của người")
+scorer_opts = ["Late fusion (trọng số tay)"] + ([f"AI Learned Fusion (huấn luyện trên {trained_on})"] if model_bundle else [])
 scorer = st.sidebar.radio("Cách chấm điểm S(t)", scorer_opts)
 use_learned = scorer.startswith("AI")
 
@@ -150,8 +151,9 @@ if not use_learned:
 else:
     w_audio = base.w_audio
     meta = model_bundle["meta"]
-    st.sidebar.caption(f"Mô hình GBM · CV Kendall τ = {meta.get('cv_kendall', 0):.3f} ± {meta.get('cv_kendall_std', 0):.3f} · "
-                       f"F1 = {meta.get('cv_f1', 0):.3f}")
+    if "cv_ap" in meta:
+        st.sidebar.caption(f"Mô hình GBM · CV trên Olympic: AP = {meta['cv_ap']:.3f} ± {meta.get('cv_ap_std', 0):.3f}, "
+                           f"F1 = {meta.get('cv_f1', 0):.3f} · Test London 2017: AP = {meta.get('test_ap', 0):.3f}")
 mode = st.sidebar.radio("Chiến lược chọn đoạn", ["Theo đỉnh (pha bóng)", "Knapsack theo shot"], horizontal=False)
 if mode.startswith("Theo đỉnh"):
     target = st.sidebar.slider("Thời lượng highlight mục tiêu (s)", 10, 300, int(base.target_duration), 5, key="tg" + key)
@@ -349,7 +351,7 @@ with tab4:
 | 2. Đặc trưng âm thanh | **RMS → dB**, **STFT**, **Spectral Flux** trên Mel-spectrogram, tỷ lệ năng lượng **1.5–4 kHz** | [6] Biên độ, [8] Spectrogram/Mel |
 | 3. Lấy mẫu khung hình | FFmpeg `fps=2`, thu nhỏ 320 px | [12] Frame rate/độ phân giải, [13] Uniform Sampling |
 | 4. Đặc trưng hình ảnh | **Optical Flow Farneback** (tách chuyển động camera), **HSV Histogram Difference** + ECR → Shot Boundary, mật độ cắt cảnh | [13] SBD, [14] |
-| 5. Hợp nhất | $S(t)=G_\sigma * (w_a S_{audio} + w_v S_{visual})$ hoặc **mô hình AI học từ TVSum** | Mục tiêu 3 của môn |
+| 5. Hợp nhất | $S(t)=G_\sigma * (w_a S_{audio} + w_v S_{visual})$ hoặc **mô hình AI học từ nhãn Olympic Highlights** | Mục tiêu 3 của môn |
 | 6. Chọn đoạn | Tìm đỉnh + mở biên, hoặc **Knapsack 15%** theo shot | [14] Video Summarization |
 | 7. Keyframe | Frame giữa mỗi pha | [13] Keyframe Selection |
 | 8. Xuất video | FFmpeg cắt chính xác + fade + **H.264/AAC** + concat | Nén video/âm thanh |

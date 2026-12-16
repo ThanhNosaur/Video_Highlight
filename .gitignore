@@ -5,11 +5,10 @@ __pycache__/
 .pytest_cache/
 outputs/
 data/raw/
-data/tvsum50/
 *.tgz
 # Slide bài giảng của giảng viên – không phân phối lại
 Slide CS232/
-# Dữ liệu TVSum (giấy phép không cho phân phối lại)
+# Dữ liệu benchmark (giấy phép không cho phân phối lại video)
 data/
 # Tài liệu và hướng dẫn agent chỉ để ở máy
 .docs/
