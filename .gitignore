@@ -11,3 +11,7 @@ data/tvsum50/
 Slide CS232/
 # Dữ liệu TVSum (giấy phép không cho phân phối lại)
 data/
+# Tài liệu và hướng dẫn agent chỉ để ở máy
+.docs/
+AGENTS.md
+CLAUDE.md

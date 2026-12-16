@@ -1,6 +1,6 @@
 # CS232 – Tính toán Đa phương tiện (UIT): Kế hoạch & Ghi chú Đồ án (v2)
 
-> **Đọc file này đầu tiên.** Bản kế hoạch gốc (v1) được lưu ở [docs/PLAN_v1_goc.md](docs/PLAN_v1_goc.md).
+> **Đọc file này đầu tiên.** Bản kế hoạch gốc (v1) được lưu ở [.docs/PLAN_v1_goc.md](.docs/PLAN_v1_goc.md).
 > Trạng thái hiện tại: **toàn bộ code, đánh giá, demo, báo cáo nháp, bộ câu hỏi vấn đáp đã xong.** Phần còn lại cho
 > nhóm làm nằm ở mục 5 (*Việc còn lại*).
 
@@ -36,7 +36,7 @@
 
 ## 3. Kiến trúc & file
 
-Xem [README.md](README.md) (cấu trúc thư mục, lệnh chạy) và [docs/BAO_CAO.md](docs/BAO_CAO.md) (chi tiết thuật toán).
+Xem [README.md](README.md) (cấu trúc thư mục, lệnh chạy) và [.docs/BAO_CAO.md](.docs/BAO_CAO.md) (chi tiết thuật toán).
 
 ```
 Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · Spectral Flux · năng lượng 1.5–4 kHz ─► S_audio ─┐
@@ -50,13 +50,13 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
 | | **Thành viên A – Đặng Tuấn Thanh (24521617)** | **Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520896)** |
 |---|---|---|
 | Code phụ trách (phải đọc hiểu từng dòng) | `src/audio_analyzer.py`, `src/evaluate.py`, `src/learned_fusion.py`, `scripts/run_benchmark.py`, `scripts/evaluate_custom.py` | `src/video_analyzer.py`, `src/fusion_cutter.py`, `src/pipeline.py`, `app.py`, `src/synthetic.py`, `tests/` |
-| Lý thuyết vấn đáp | Câu 6–14, 30–36 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) | Câu 15–29 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) |
+| Lý thuyết vấn đáp | Câu 6–14, 30–36 trong [.docs/VAN_DAP.md](.docs/VAN_DAP.md) | Câu 15–29 trong [.docs/VAN_DAP.md](.docs/VAN_DAP.md) |
 | Thuyết trình | Slide bài toán, nhánh âm thanh, thực nghiệm | Slide nhánh video, fusion, demo trực tiếp |
 | Cả hai | Câu 1–5, 37–40 | |
 
 ## 5. Việc còn lại cho nhóm (checklist)
 
-- [x] **Điền họ tên + MSSV** vào trang đầu [docs/BAO_CAO.md](docs/BAO_CAO.md) và slide.
+- [x] **Điền họ tên + MSSV** vào trang đầu [.docs/BAO_CAO.md](.docs/BAO_CAO.md) và slide.
 - [x] Slide thuyết trình (19 slide, có ghi chú người nói): https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH —
       điền tên/MSSV/GVHD ở slide 1 và 18, xuất PDF/PPTX nếu cần nộp.
 - [ ] Bạn còn lại: đọc README → `uv sync --locked` → `uv run pytest tests -v` → `uv run streamlit run app.py`, chạy thử trên máy mình.

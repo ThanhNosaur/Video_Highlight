@@ -36,7 +36,7 @@ Video ──► FFmpeg ──┬─► Âm thanh 16 kHz ─► RMS(dB) · Spectr
 - Thêm âm thanh giúp GBM (τ **+19%**, Wilcoxon p = 0.028) nhưng làm Ridge giảm nhẹ. Chưa mô hình học nào vượt heuristic
   hình ảnh.
 - Tốc độ khoảng **19–35× thời gian thực** với 1 tiến trình trên CPU.
-- Chi tiết: [docs/BAO_CAO.md](docs/BAO_CAO.md) mục 4 và [results/](results/).
+- Chi tiết: [.docs/BAO_CAO.md](.docs/BAO_CAO.md) mục 4 và [results/](results/).
 <!-- RESULTS_END -->
 
 ## 1. Cài đặt
@@ -194,7 +194,7 @@ CS232_VideoHighlight/
 │   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
 ├── results/                   # CSV + figures/ (biểu đồ cho báo cáo)
-├── docs/
+├── .docs/                     # Chỉ để ở máy, không đưa lên Git
 │   ├── BAO_CAO.md             # Báo cáo đồ án
 │   ├── VAN_DAP.md             # Hơn 40 câu hỏi ôn vấn đáp kèm đáp án
 │   └── PLAN_v1_goc.md         # Kế hoạch ban đầu (lưu lại để đối chiếu)
