@@ -1,41 +1,41 @@
 method,group,video_id,sport,precision,recall,f1,ev_precision,ev_recall,ev_f1,ap,n_segments
-Random,baseline,high_jump_2,High Jump,0.1694,0.1595,0.1643,0.1071,0.2864,0.1559,0.1732,157.7000
-Random,baseline,javelin_2,Javelin,0.3142,0.3004,0.3071,0.1325,0.5730,0.2151,0.3148,160.8000
-Random,baseline,long_jump_3,Long Jump,0.3350,0.3204,0.3275,0.1287,0.5980,0.2119,0.3319,232.3000
-Random,baseline,pole_vault_2,Pole Vault,0.2552,0.2456,0.2503,0.0844,0.4195,0.1405,0.2579,204.0000
-Audio-only (heuristic),audio,high_jump_2,High Jump,0.2420,0.2245,0.2329,0.2063,0.2203,0.2131,0.1980,63.0000
-Video-only (heuristic),video,high_jump_2,High Jump,0.2307,0.2069,0.2181,0.1290,0.1356,0.1322,0.2454,62.0000
-Fusion 0.5/0.5 (heuristic),fusion,high_jump_2,High Jump,0.3064,0.2759,0.2903,0.2787,0.2881,0.2833,0.2704,61.0000
-Audio-only (heuristic),audio,javelin_2,Javelin,0.2789,0.2697,0.2742,0.1644,0.3243,0.2182,0.2909,73.0000
-Video-only (heuristic),video,javelin_2,Javelin,0.5979,0.5483,0.5720,0.4394,0.7838,0.5631,0.5787,66.0000
-Fusion 0.5/0.5 (heuristic),fusion,javelin_2,Javelin,0.5178,0.4830,0.4998,0.3390,0.5405,0.4167,0.5485,59.0000
-Audio-only (heuristic),audio,long_jump_3,Long Jump,0.2583,0.2451,0.2515,0.0926,0.2000,0.1266,0.2858,108.0000
-Video-only (heuristic),video,long_jump_3,Long Jump,0.3776,0.3596,0.3684,0.2473,0.4600,0.3217,0.3419,93.0000
-Fusion 0.5/0.5 (heuristic),fusion,long_jump_3,Long Jump,0.2978,0.2816,0.2894,0.1778,0.3200,0.2286,0.2993,90.0000
-Audio-only (heuristic),audio,pole_vault_2,Pole Vault,0.2830,0.2655,0.2740,0.1875,0.3659,0.2479,0.2790,80.0000
-Video-only (heuristic),video,pole_vault_2,Pole Vault,0.3442,0.3143,0.3286,0.1429,0.2439,0.1802,0.3277,70.0000
-Fusion 0.5/0.5 (heuristic),fusion,pole_vault_2,Pole Vault,0.3430,0.3156,0.3287,0.1842,0.3415,0.2393,0.3193,76.0000
-Fusion w tuned (heuristic),fusion,high_jump_2,High Jump,0.2307,0.2069,0.2181,0.1290,0.1356,0.1322,0.2454,62.0000
-Fusion w tuned (heuristic),fusion,javelin_2,Javelin,0.5979,0.5483,0.5720,0.4394,0.7838,0.5631,0.5787,66.0000
-Fusion w tuned (heuristic),fusion,long_jump_3,Long Jump,0.3776,0.3596,0.3684,0.2473,0.4600,0.3217,0.3419,93.0000
-Fusion w tuned (heuristic),fusion,pole_vault_2,Pole Vault,0.3442,0.3143,0.3286,0.1429,0.2439,0.1802,0.3277,70.0000
+Random,baseline,high_jump_2,High Jump,0.1694,0.1595,0.1643,0.2493,0.1169,0.1591,0.1732,27.8000
+Random,baseline,javelin_2,Javelin,0.3142,0.3004,0.3071,0.3050,0.3054,0.3050,0.3148,36.9000
+Random,baseline,long_jump_3,Long Jump,0.3350,0.3204,0.3275,0.3018,0.3380,0.3188,0.3319,56.1000
+Random,baseline,pole_vault_2,Pole Vault,0.2552,0.2456,0.2503,0.2690,0.2659,0.2673,0.2579,40.6000
+Audio-only (heuristic),audio,high_jump_2,High Jump,0.2420,0.2245,0.2329,0.4483,0.2203,0.2955,0.1980,29.0000
+Video-only (heuristic),video,high_jump_2,High Jump,0.2307,0.2069,0.2181,0.1786,0.0847,0.1149,0.2454,28.0000
+Fusion 0.5/0.5 (heuristic),fusion,high_jump_2,High Jump,0.3064,0.2759,0.2903,0.3571,0.1695,0.2299,0.2704,28.0000
+Audio-only (heuristic),audio,javelin_2,Javelin,0.2789,0.2697,0.2742,0.4054,0.4054,0.4054,0.2909,37.0000
+Video-only (heuristic),video,javelin_2,Javelin,0.5979,0.5483,0.5720,0.7059,0.6486,0.6761,0.5787,34.0000
+Fusion 0.5/0.5 (heuristic),fusion,javelin_2,Javelin,0.5178,0.4830,0.4998,0.6757,0.6757,0.6757,0.5485,37.0000
+Audio-only (heuristic),audio,long_jump_3,Long Jump,0.2583,0.2451,0.2515,0.2800,0.2800,0.2800,0.2858,50.0000
+Video-only (heuristic),video,long_jump_3,Long Jump,0.3776,0.3596,0.3684,0.3636,0.4000,0.3810,0.3419,55.0000
+Fusion 0.5/0.5 (heuristic),fusion,long_jump_3,Long Jump,0.2978,0.2816,0.2894,0.3400,0.3400,0.3400,0.2993,50.0000
+Audio-only (heuristic),audio,pole_vault_2,Pole Vault,0.2830,0.2655,0.2740,0.4444,0.3902,0.4156,0.2790,36.0000
+Video-only (heuristic),video,pole_vault_2,Pole Vault,0.3442,0.3143,0.3286,0.5714,0.5854,0.5783,0.3277,42.0000
+Fusion 0.5/0.5 (heuristic),fusion,pole_vault_2,Pole Vault,0.3430,0.3156,0.3287,0.6098,0.6098,0.6098,0.3193,41.0000
+Fusion w tuned (heuristic),fusion,high_jump_2,High Jump,0.2307,0.2069,0.2181,0.1786,0.0847,0.1149,0.2454,28.0000
+Fusion w tuned (heuristic),fusion,javelin_2,Javelin,0.5979,0.5483,0.5720,0.7059,0.6486,0.6761,0.5787,34.0000
+Fusion w tuned (heuristic),fusion,long_jump_3,Long Jump,0.3776,0.3596,0.3684,0.3636,0.4000,0.3810,0.3419,55.0000
+Fusion w tuned (heuristic),fusion,pole_vault_2,Pole Vault,0.3442,0.3143,0.3286,0.5714,0.5854,0.5783,0.3277,42.0000
 Learned GBM – Audio feats,audio,high_jump_2,High Jump,0.2609,0.2414,0.2508,0.4138,0.2034,0.2727,0.2224,29.0000
-Learned GBM – Audio feats,audio,javelin_2,Javelin,0.3969,0.3748,0.3855,0.3333,0.2703,0.2985,0.3820,30.0000
-Learned GBM – Audio feats,audio,long_jump_3,Long Jump,0.4162,0.3940,0.4048,0.2708,0.2600,0.2653,0.4222,48.0000
-Learned GBM – Audio feats,audio,pole_vault_2,Pole Vault,0.3211,0.3019,0.3112,0.3030,0.2439,0.2703,0.3051,33.0000
-Learned GBM – Video feats,video,high_jump_2,High Jump,0.3631,0.3303,0.3459,0.3778,0.2881,0.3269,0.3203,45.0000
-Learned GBM – Video feats,video,javelin_2,Javelin,0.7724,0.7128,0.7414,0.6842,0.7027,0.6933,0.8208,38.0000
-Learned GBM – Video feats,video,long_jump_3,Long Jump,0.6202,0.5830,0.6010,0.6071,0.6800,0.6415,0.6521,56.0000
-Learned GBM – Video feats,video,pole_vault_2,Pole Vault,0.4551,0.4201,0.4369,0.2609,0.2927,0.2759,0.4165,46.0000
-Learned Ridge – Video feats,video,high_jump_2,High Jump,0.2375,0.2217,0.2293,0.3103,0.1525,0.2045,0.2647,29.0000
-Learned Ridge – Video feats,video,javelin_2,Javelin,0.6687,0.6071,0.6364,0.6842,0.3514,0.4643,0.7030,19.0000
-Learned Ridge – Video feats,video,long_jump_3,Long Jump,0.4878,0.4546,0.4706,0.4524,0.3800,0.4130,0.4924,42.0000
-Learned Ridge – Video feats,video,pole_vault_2,Pole Vault,0.2744,0.2603,0.2672,0.1538,0.1463,0.1500,0.3368,39.0000
-Learned Ridge – Audio+Video,fusion,high_jump_2,High Jump,0.2452,0.2295,0.2371,0.2692,0.1186,0.1647,0.2690,26.0000
-Learned Ridge – Audio+Video,fusion,javelin_2,Javelin,0.6690,0.6083,0.6372,0.5714,0.3243,0.4138,0.6793,21.0000
-Learned Ridge – Audio+Video,fusion,long_jump_3,Long Jump,0.4973,0.4612,0.4786,0.4490,0.4400,0.4444,0.4989,49.0000
-Learned Ridge – Audio+Video,fusion,pole_vault_2,Pole Vault,0.3106,0.2947,0.3025,0.2105,0.1951,0.2025,0.3496,38.0000
-Learned GBM – Audio+Video,fusion,high_jump_2,High Jump,0.3115,0.2838,0.2970,0.2889,0.2203,0.2500,0.3050,45.0000
-Learned GBM – Audio+Video,fusion,javelin_2,Javelin,0.7315,0.6726,0.7009,0.6176,0.5676,0.5915,0.7964,34.0000
-Learned GBM – Audio+Video,fusion,long_jump_3,Long Jump,0.5885,0.5522,0.5698,0.4921,0.6200,0.5487,0.6492,63.0000
-Learned GBM – Audio+Video,fusion,pole_vault_2,Pole Vault,0.4517,0.4168,0.4336,0.2955,0.3171,0.3059,0.4340,44.0000
+Learned GBM – Audio feats,audio,javelin_2,Javelin,0.3969,0.3748,0.3855,0.3421,0.3514,0.3467,0.3820,38.0000
+Learned GBM – Audio feats,audio,long_jump_3,Long Jump,0.4162,0.3940,0.4048,0.3636,0.4000,0.3810,0.4222,55.0000
+Learned GBM – Audio feats,audio,pole_vault_2,Pole Vault,0.3211,0.3019,0.3112,0.4524,0.4634,0.4578,0.3051,42.0000
+Learned GBM – Video feats,video,high_jump_2,High Jump,0.3631,0.3303,0.3459,0.4444,0.2034,0.2791,0.3203,27.0000
+Learned GBM – Video feats,video,javelin_2,Javelin,0.7724,0.7128,0.7414,0.8611,0.8378,0.8493,0.8208,36.0000
+Learned GBM – Video feats,video,long_jump_3,Long Jump,0.6202,0.5830,0.6010,0.6727,0.7400,0.7048,0.6521,55.0000
+Learned GBM – Video feats,video,pole_vault_2,Pole Vault,0.4551,0.4201,0.4369,0.5135,0.4634,0.4872,0.4165,37.0000
+Learned Ridge – Video feats,video,high_jump_2,High Jump,0.2375,0.2217,0.2293,0.3571,0.1695,0.2299,0.2647,28.0000
+Learned Ridge – Video feats,video,javelin_2,Javelin,0.6687,0.6071,0.6364,0.6944,0.6757,0.6849,0.7030,36.0000
+Learned Ridge – Video feats,video,long_jump_3,Long Jump,0.4878,0.4546,0.4706,0.5254,0.6200,0.5688,0.4924,59.0000
+Learned Ridge – Video feats,video,pole_vault_2,Pole Vault,0.2744,0.2603,0.2672,0.2500,0.2439,0.2469,0.3368,40.0000
+Learned Ridge – Audio+Video,fusion,high_jump_2,High Jump,0.2452,0.2295,0.2371,0.3214,0.1525,0.2069,0.2690,28.0000
+Learned Ridge – Audio+Video,fusion,javelin_2,Javelin,0.6690,0.6083,0.6372,0.6111,0.5946,0.6027,0.6793,36.0000
+Learned Ridge – Audio+Video,fusion,long_jump_3,Long Jump,0.4973,0.4612,0.4786,0.5000,0.5800,0.5370,0.4989,58.0000
+Learned Ridge – Audio+Video,fusion,pole_vault_2,Pole Vault,0.3106,0.2947,0.3025,0.1795,0.1707,0.1750,0.3496,39.0000
+Learned GBM – Audio+Video,fusion,high_jump_2,High Jump,0.3115,0.2838,0.2970,0.4483,0.2203,0.2955,0.3050,29.0000
+Learned GBM – Audio+Video,fusion,javelin_2,Javelin,0.7315,0.6726,0.7009,0.8333,0.8108,0.8219,0.7964,36.0000
+Learned GBM – Audio+Video,fusion,long_jump_3,Long Jump,0.5885,0.5522,0.5698,0.7273,0.8000,0.7619,0.6492,55.0000
+Learned GBM – Audio+Video,fusion,pole_vault_2,Pole Vault,0.4517,0.4168,0.4336,0.4872,0.4634,0.4750,0.4340,39.0000

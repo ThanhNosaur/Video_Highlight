@@ -65,18 +65,18 @@ def test_truncated_video_is_reported(tmp_path):
     assert "chỉ đọc được" in analyze(path).warning          # vẫn còn khi đọc lại từ cache
 
 
-@pytest.mark.parametrize("mode", ["peaks", "knapsack"])
+@pytest.mark.parametrize("mode", ["budget", "peaks", "knapsack"])
 def test_highlights_stay_in_readable_part(tmp_path, mode):
     analysis = analyze(truncated_copy(tmp_path / "cut.mp4", keep=1 / 3))
     rising = np.linspace(0.0, 1.0, analysis.n_steps)        # điểm cao nhất nằm ở phần không có hình
-    _, segments = select_highlights(analysis, HighlightParams(mode=mode, min_score=0.0), rising)
+    _, segments = select_highlights(analysis, HighlightParams(mode=mode), rising)
     assert segments
     assert max(s.end for s in segments) <= analysis.video["decoded_s"] < 25.0
 
 
 def test_cli_prints_truncation_warning(tmp_path, capsys):
     path = truncated_copy(tmp_path / "cut.mp4", keep=1 / 3)
-    main([str(path), "--preset", "event", "--out", str(tmp_path / "out.mp4")])
+    main([str(path), "--out", str(tmp_path / "out.mp4")])
     assert "chỉ đọc được" in capsys.readouterr().out
 
 
@@ -116,7 +116,7 @@ def test_uploads_with_same_name_and_size_stay_separate(tmp_path, clips):
 def test_sidebar_choice_overrides_video_link(tmp_path, clips):
     app = start_app(tmp_path, clips, link="sample_data/b.mp4")
     assert duration_shown(app) == "00:12.0"
-    app.sidebar.slider[0].set_value(0.5).run()
+    next(s for s in app.sidebar.slider if "Giữ lại" in s.label).set_value(10).run()
     assert duration_shown(app) == "00:12.0"                 # đổi tham số không làm mất video đang mở
     next(r for r in app.sidebar.radio if r.label == "Nguồn video").set_value("Có sẵn trong máy").run()
     next(s for s in app.sidebar.selectbox if s.label == "Video").select_index(0).run()

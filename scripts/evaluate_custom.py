@@ -5,8 +5,9 @@
 (đường dẫn video tương đối so với file JSON)
 
 Chạy:
-    python scripts/evaluate_custom.py --gt sample_data/ground_truth.json --preset football
-Kết quả: results/custom_eval_<preset>.csv + results/figures/custom_eval_<preset>.png
+    python scripts/evaluate_custom.py --gt sample_data/ground_truth.json
+Chọn đoạn như benchmark (mode budget), ngân sách = tổng thời lượng ground-truth của video.
+Kết quả: results/custom_eval.csv + results/figures/custom_eval.png
 """
 from __future__ import annotations
 
@@ -20,17 +21,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.evaluate import interval_metrics, load_ground_truth  # noqa: E402
-from src.pipeline import PRESETS, analyze, preset_params, select_highlights  # noqa: E402
+from src.pipeline import HighlightParams, analyze, select_highlights  # noqa: E402
 from src.utils import setup_console  # noqa: E402
 
-CONFIGS = {"Audio-only": (1.0, 0.0), "Video-only": (0.0, 1.0), "Multimodal Fusion": None}
+CONFIGS = {"Audio-only": (1.0, 0.0), "Video-only": (0.0, 1.0), "Multimodal Fusion": (0.5, 0.5)}
 
 
 def main(argv=None):
     setup_console()
     ap = argparse.ArgumentParser()
     ap.add_argument("--gt", default=str(ROOT / "sample_data" / "ground_truth.json"))
-    ap.add_argument("--preset", default="football", choices=list(PRESETS))
     ap.add_argument("--target", type=float, default=None,
                     help="thời lượng highlight; mặc định = tổng thời lượng ground-truth của video")
     ap.add_argument("--out-dir", default=str(ROOT / "results"), help="thư mục lưu kết quả")
@@ -46,10 +46,10 @@ def main(argv=None):
             continue
         a = analyze(path)
         for cfg, w in CONFIGS.items():
-            p = preset_params(args.preset)
-            if w is not None:
-                p.w_audio, p.w_video = w
-            p.target_duration = args.target or sum(e - s for s, e in gt)
+            # Cắt theo ngưỡng (top-k): không giả định độ dài pha highlight. Cắt theo đỉnh dùng cửa sổ chỉnh cho
+            # lượt thi điền kinh (~11 s), dài hơn pha 6 s của video tổng hợp.
+            p = HighlightParams(w_audio=w[0], w_video=w[1], mode="budget",
+                                target_duration=args.target or sum(e - s for s, e in gt))
             _, segs = select_highlights(a, p)
             m = interval_metrics([(s.start, s.end) for s in segs], gt, a.duration)
             rows.append(dict(video=name, config=cfg, w_audio=p.w_audio, **m))
@@ -60,7 +60,7 @@ def main(argv=None):
         return
     df = pd.DataFrame(rows)
     out = Path(args.out_dir)
-    name = f"custom_eval_{args.preset}"          # mỗi preset một file, không ghi đè nhau
+    name = "custom_eval"
     (out / "figures").mkdir(parents=True, exist_ok=True)
     df.to_csv(out / f"{name}.csv", index=False, float_format="%.4f")
     mean = df.groupby("config")[["precision", "recall", "f1", "iou"]].mean().loc[list(CONFIGS)]

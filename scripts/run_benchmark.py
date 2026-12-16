@@ -14,6 +14,7 @@ Chạy:
 Kết quả (results/):
     olympic_cv_summary.csv, olympic_cv_per_video.csv, olympic_cv_per_sport.csv, olympic_repeated_cv.csv,
     olympic_significance.csv, olympic_weight_sweep.csv, olympic_feature_ablation.csv, ridge_coefficients.csv,
+    olympic_cut_sweep.csv, olympic_cut_nested_cv.csv (chọn cách cắt đoạn bằng CV),
     olympic_test_summary.csv, olympic_test_per_video.csv, figures/*.png
     models/learned_fusion.joblib   (GBM âm thanh + hình ảnh huấn luyện trên 16 video, chính là mô hình được chấm test)
 """
@@ -28,27 +29,32 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from joblib import Parallel, delayed
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.evaluate import HL, UN, assign_folds, holdout_split, load_olympic, paired_test, sports_scores  # noqa: E402
-from src.fusion_cutter import fuse_scores  # noqa: E402
+from src.evaluate import (HL, SPORT_VI, TEST_COMPETITION, UN, assign_folds, event_prf, holdout_split,  # noqa: E402
+                          load_olympic, paired_test, sports_scores)
+from src.fusion_cutter import cut_segments, fuse_scores  # noqa: E402
 from src.learned_fusion import MODEL_PATH, build_features, feature_names, make_model, predict_score, save_model  # noqa: E402
 from src.pipeline import analyze  # noqa: E402
 from src.utils import robust_normalize, setup_console, smooth  # noqa: E402
 
-TEST_COMPETITION = "World Championships London 2017"
 N_FOLDS = 4             # tập huấn luyện có 4 video / môn
 N_REPEATS = 20          # số lần chia fold khác nhau; báo cáo trung bình ± độ lệch chuẩn giữa các lần
 METRICS = ["precision", "recall", "f1", "ev_precision", "ev_recall", "ev_f1", "ap"]
 MAIN = [("f1", "F1 theo frame"), ("ev_f1", "F1 theo lượt thi (IoU ≥ 0.3)"), ("ap", "AP theo frame")]
 SIGMA_S = 1.5
 WEIGHT_GRID = np.round(np.linspace(0, 1, 11), 2)
+GAP_GRID = (0.0, 1.0, 2.0, 3.0, 4.0, 6.0)          # nối 2 đoạn cách nhau dưới mức này (giây)
+MINLEN_GRID = (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0)  # bỏ đoạn ngắn hơn mức này (giây)
+PRE_GRID = (3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0)    # cắt theo đỉnh: lấy trước đỉnh (giây)
+POST_GRID = (2.0, 3.0, 4.0, 5.0, 6.0)             # cắt theo đỉnh: lấy sau đỉnh (giây)
+DIST_GRID = (6.0, 8.0, 10.0, 12.0, 15.0)          # cắt theo đỉnh: hai đỉnh cách nhau tối thiểu (giây)
 
 # Màu theo modality (cố định, không đổi theo thứ hạng)
 C_AUDIO, C_VIDEO, C_FUSION, C_BASE = "#257de0", "#f47230", "#00b894", "#b5b5b5"
-SPORT_VI = {"High Jump": "Nhảy cao", "Javelin": "Ném lao", "Long Jump": "Nhảy xa", "Pole Vault": "Nhảy sào"}
 
 LEARNED = [   # (tên, nhóm, loại mô hình, dùng đặc trưng âm thanh, dùng đặc trưng hình ảnh)
     ("Learned GBM – Audio feats", "audio", "gbm", True, False),
@@ -116,6 +122,61 @@ def training_set(feats: dict, data: dict, vids) -> tuple[np.ndarray, np.ndarray]
     return np.concatenate(X), np.concatenate(y)
 
 
+def cut_grid() -> list[dict]:
+    topk = [{"mode": "budget", "merge_gap_s": g, "min_len_s": m} for g in GAP_GRID for m in MINLEN_GRID]
+    peaks = [{"mode": "peaks", "pre_s": a, "post_s": b, "min_dist_s": d}
+             for a in PRE_GRID for b in POST_GRID for d in DIST_GRID]
+    return topk + peaks
+
+
+def _cut_f1_table(videos: list[tuple], grid: list[dict]) -> np.ndarray:
+    """F1 lượt thi của từng cách cắt (hàng) trên từng video (cột) với một bộ dự đoán out-of-fold."""
+    out = np.zeros((len(grid), len(videos)))
+    for j, (score, hop, gt) in enumerate(videos):
+        budget = sum(e - s for s, e in gt)
+        for i, cut in enumerate(grid):
+            segs = cut_segments(score, hop, len(score) * hop, budget, cut)
+            out[i, j] = event_prf([(x.start, x.end) for x in segs], gt)[2]
+    return out
+
+
+def choose_cut(tr: dict, splits, n_folds: int, workers: int) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
+    """Chọn cách cắt S(t) thành đoạn (top-k + nối/bỏ đoạn ngắn, hoặc đỉnh + cửa sổ cố định) theo F1 lượt thi trung
+    bình, dùng dự đoán out-of-fold của GBM âm thanh + hình ảnh trên tập huấn luyện. Tập test không tham gia.
+
+    Ngoài cách được chọn (trên cả 16 video), còn trả về CV lồng: mỗi họ cách cắt chọn tham số trên 3 fold rồi chấm
+    fold còn lại, để so hai họ mà không lạc quan vì việc chọn tham số."""
+    feats = {vid: build_features(d["a"].audio, d["a"].video, d["a"].hop_s) for vid, d in tr.items()}
+    vids = sorted(tr)
+    oof = []
+    for rep, split in enumerate(splits):
+        pred = {}
+        for f in range(n_folds):
+            model = make_model("gbm", seed=rep).fit(*training_set(feats, tr, [v for v in tr if split[v] != f]))
+            for vid in (v for v in tr if split[v] == f):
+                pred[vid] = predict_score(model, feats[vid], tr[vid]["a"].hop_s, SIGMA_S)
+        oof.append(pred)
+    grid = cut_grid()
+    jobs = [[(pred[v], tr[v]["a"].hop_s, tr[v]["video"].highlights_s()) for v in vids] for pred in oof]
+    tables = Parallel(n_jobs=workers)(delayed(_cut_f1_table)(j, grid) for j in jobs)      # [rep] -> (cfg, video)
+
+    mean_f1 = np.mean([t.mean(axis=1) for t in tables], axis=0)
+    sweep = pd.DataFrame(grid).assign(ev_f1=mean_f1)
+    best = grid[int(np.argmax(mean_f1))]                  # hòa điểm -> cấu hình đứng trước trong lưới
+
+    family = np.array([c["mode"] for c in grid])
+    nested = []
+    for rep, split in enumerate(splits):
+        for f in range(n_folds):
+            inner = [j for j, v in enumerate(vids) if split[v] != f]
+            for mode in ("budget", "peaks"):
+                rows = np.flatnonzero(family == mode)
+                pick = rows[np.argmax(tables[rep][rows][:, inner].mean(axis=1))]
+                nested += [dict(rep=rep, video=v, mode=mode, ev_f1=tables[rep][pick, j], **{"cut": str(grid[pick])})
+                           for j, v in enumerate(vids) if split[v] == f]
+    return best, sweep, pd.DataFrame(nested)
+
+
 def summarize(df: pd.DataFrame, order: list[str]) -> pd.DataFrame:
     summ = df.groupby("method")[METRICS].agg(["mean", "std"]).loc[order]      # std: giữa các video
     summ.columns = [f"{a}_{b}" for a, b in summ.columns]
@@ -154,13 +215,22 @@ def main(argv=None):
     sports = {vid: d["video"].sport for vid, d in tr.items()}
     splits = [assign_folds(sports, r, args.folds) for r in range(args.repeats)]
     n_folds = max(max(s.values()) for s in splits) + 1
+    print("Chọn cách cắt đoạn bằng CV trên tập huấn luyện…")
+    cut, cut_sweep, cut_nested = choose_cut(tr, splits, n_folds, args.workers)
+    cut_sweep.to_csv(results / "olympic_cut_sweep.csv", index=False, float_format="%.4f")
+    cut_nested.to_csv(results / "olympic_cut_nested_cv.csv", index=False, float_format="%.4f")
+    per_video = cut_nested.groupby(["mode", "video"]).ev_f1.mean().unstack(0)
+    cut_test = paired_test(per_video["peaks"].values, per_video["budget"].values)
+    print(f"  chọn: {cut} (F1 lượt thi CV {cut_sweep['ev_f1'].max():.4f})")
+    print(f"  CV lồng – F1 lượt thi: đỉnh {per_video['peaks'].mean():.4f} · top-k {per_video['budget'].mean():.4f} "
+          f"(đỉnh − top-k = {cut_test['diff']:+.4f}, p = {cut_test['p_value']:.4f}, thắng {cut_test['wins']}/{cut_test['n']})")
 
     rows = {"cv": [], "test": []}
     cv_rows = []      # điểm từng video huấn luyện ở từng lần chia fold (phương pháp có huấn luyện / chọn tham số)
 
     def score(ds, vid, pred):
         d = DS[ds][vid]
-        return sports_scores(pred, d["video"], d["a"].hop_s)
+        return sports_scores(pred, d["video"], d["a"].hop_s, cut=cut)
 
     def add(ds, method, group, vid, pred=None, res=None):
         res = score(ds, vid, pred) if res is None else res
@@ -289,7 +359,7 @@ def main(argv=None):
         "trained_on": f"Olympic Highlights ({len(tr)} video, trừ {args.test_competition})",
         "cv_ap": float(summ.loc[GBM, "ap_mean"]), "cv_ap_std": float(summ.loc[GBM, "ap_split_std"]),
         "cv_f1": float(summ.loc[GBM, "f1_mean"]), "cv_ev_f1": float(summ.loc[GBM, "ev_f1_mean"]),
-        "cv_repeats": args.repeats, "test_competition": args.test_competition,
+        "cv_repeats": args.repeats, "test_competition": args.test_competition, "cut": cut,
         "test_ap": float(t_summ.loc[GBM, "ap_mean"]), "test_f1": float(t_summ.loc[GBM, "f1_mean"]),
         "test_ev_f1": float(t_summ.loc[GBM, "ev_f1_mean"])}, Path(args.model))
     print(f"Đã lưu mô hình: {args.model}")

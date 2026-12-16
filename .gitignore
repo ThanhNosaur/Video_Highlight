@@ -14,3 +14,7 @@ data/
 .docs/
 AGENTS.md
 CLAUDE.md
+.claude/
+
+# Sổ ghi tiến độ của agent khi chạy kế hoạch
+.superpowers/

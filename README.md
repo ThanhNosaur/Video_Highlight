@@ -12,7 +12,7 @@ laptop, không cần GPU.
 ```
 Video ──► FFmpeg ──┬─► Âm thanh 16 kHz ─► RMS(dB) · Spectral Flux · Năng lượng 1.5–4 kHz ─► S_audio(t) ─┐
                    │                                                                               ├─► Fusion S(t) ─► Chọn đoạn ─► FFmpeg cắt+ghép ─► highlight.mp4
-                   └─► Frame 2 fps ─────► Optical Flow · HSV Histogram (Shot Boundary) · ECR ─► S_visual(t) ┘        (đỉnh / knapsack)     + keyframe
+                   └─► Frame 2 fps ─────► Optical Flow · HSV Histogram (Shot Boundary) · ECR ─► S_visual(t) ┘        (top-k theo % + nối)   + keyframe
 ```
 
 <!-- RESULTS_START -->
@@ -25,18 +25,30 @@ Tập test chỉ chấm một lần, với mô hình huấn luyện trên cả 1
 
 | Phương pháp | CV F1 frame | CV F1 lượt thi | CV AP | Test F1 frame | Test F1 lượt thi | Test AP |
 |---|---|---|---|---|---|---|
-| Ngẫu nhiên | 0.272 | 0.188 | 0.279 | 0.262 | 0.181 | 0.269 |
-| Chỉ âm thanh (heuristic) | 0.257 | 0.211 | 0.273 | 0.258 | 0.202 | 0.263 |
-| Chỉ hình ảnh (heuristic) | 0.387 | 0.324 | 0.382 | 0.372 | 0.299 | 0.373 |
-| Late fusion 0.5/0.5 | 0.348 | 0.317 | 0.342 | 0.352 | 0.292 | 0.359 |
-| Learned GBM – chỉ âm thanh | 0.332 ± 0.006 | 0.235 ± 0.012 | 0.337 ± 0.004 | 0.338 | 0.277 | 0.333 |
-| **Learned GBM – chỉ hình** | **0.552** ± 0.007 | **0.511** ± 0.009 | **0.598** ± 0.008 | **0.531** | **0.484** | **0.552** |
-| Learned Ridge – chỉ hình | 0.459 ± 0.005 | 0.342 ± 0.010 | 0.458 ± 0.006 | 0.401 | 0.308 | 0.449 |
-| Learned Ridge – Âm thanh + Hình | 0.458 ± 0.006 | 0.346 ± 0.011 | 0.457 ± 0.007 | 0.414 | 0.306 | 0.449 |
-| Learned GBM – Âm thanh + Hình | 0.548 ± 0.007 | 0.492 ± 0.008 | 0.593 ± 0.006 | 0.500 | 0.424 | 0.546 |
+| Ngẫu nhiên | 0.272 | 0.271 | 0.279 | 0.262 | 0.263 | 0.269 |
+| Chỉ âm thanh (heuristic) | 0.257 | 0.344 | 0.273 | 0.258 | 0.349 | 0.263 |
+| Chỉ hình ảnh (heuristic) | 0.387 | 0.431 | 0.382 | 0.372 | 0.438 | 0.373 |
+| Late fusion 0.5/0.5 | 0.348 | 0.418 | 0.342 | 0.352 | 0.464 | 0.359 |
+| Learned GBM – chỉ âm thanh | 0.332 ± 0.006 | 0.346 ± 0.016 | 0.337 ± 0.004 | 0.338 | 0.365 | 0.333 |
+| **Learned GBM – chỉ hình** | **0.552** ± 0.007 | **0.615** ± 0.016 | **0.598** ± 0.008 | **0.531** | 0.580 | **0.552** |
+| Learned Ridge – chỉ hình | 0.459 ± 0.005 | 0.409 ± 0.011 | 0.458 ± 0.006 | 0.401 | 0.433 | 0.449 |
+| Learned Ridge – Âm thanh + Hình | 0.458 ± 0.006 | 0.416 ± 0.011 | 0.457 ± 0.007 | 0.414 | 0.380 | 0.449 |
+| Learned GBM – Âm thanh + Hình | 0.548 ± 0.007 | 0.603 ± 0.015 | 0.593 ± 0.006 | 0.500 | **0.589** | 0.546 |
 
 ± là độ lệch chuẩn giữa 20 lần chia fold. Late fusion với `w_a` chọn bằng CV luôn chọn `w_a = 0`, tức trùng với
 "Chỉ hình ảnh".
+
+Cách cắt S(t) thành đoạn cũng chọn bằng CV trên 16 video huấn luyện (`results/olympic_cut_sweep.csv`), giữa hai họ:
+top-k (lấy các bước điểm cao nhất, nối khoảng hở, bỏ đoạn ngắn) và **cắt theo đỉnh** (lấy đỉnh cao nhất trước, mỗi
+đỉnh một cửa sổ cố định). Kết quả: **cắt theo đỉnh, lấy 7 s trước và 4 s sau đỉnh, hai đỉnh cách nhau ≥ 10 s**.
+Đỉnh của S(t) thường rơi vào cuối lượt thi (tiếp đất, hiện kết quả) nên cửa sổ lệch về trước để lấy cả đoạn chạy đà.
+
+- Cách cắt chỉ ảnh hưởng F1 theo lượt thi. F1 theo frame chấm mask top-k cùng ngân sách, AP chấm thứ tự điểm.
+- CV lồng (mỗi họ chọn tham số trên 3 fold, chấm fold còn lại; `results/olympic_cut_nested_cv.csv`): cắt theo đỉnh
+  0.586 so với top-k 0.523 F1 lượt thi (+0.063, Wilcoxon p = 0.006, thắng 12/16 video). Cột CV F1 lượt thi trong bảng
+  dùng cách cắt chọn trên chính 16 video đó nên hơi lạc quan; tập test không tham gia việc chọn.
+- Cửa sổ cố định dài cỡ một lượt thi nên đoạn ngẫu nhiên cũng hay trùng lượt thi: Ngẫu nhiên đạt 0.27 F1 lượt thi
+  (với top-k chỉ 0.002). So sánh vì vậy nên dựa trên khoảng cách tới Ngẫu nhiên, không dựa trên con số tuyệt đối.
 
 - Mô hình học (GBM) vượt rõ heuristic: CV AP 0.59 so với 0.38 (thắng 15/16 video, Wilcoxon p < 10⁻³). Trên tập test
   khoảng cách giữ nguyên (AP 0.55 so với 0.37), GBM thắng heuristic ở cả 4 video.
@@ -101,7 +113,7 @@ uv run streamlit run app.py
 (b) Dòng lệnh:
 
 ```bash
-uv run python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
+uv run python -m src.pipeline duong_dan_video.mp4 --ratio 0.25
 ```
 
 (c) Kiểm thử tự động:
@@ -116,10 +128,23 @@ uv run pytest tests -v
 uv run python -m src.synthetic sample_data/synthetic_demo.mp4
 ```
 
+Dòng lệnh mặc định cắt đoạn như benchmark: lấy các đỉnh S(t) cao nhất, mỗi đỉnh 7 s trước và 4 s sau, hai đỉnh
+cách nhau ≥ 10 s, tới khi đủ 25% thời lượng. `--target 90` thay tỷ lệ bằng tổng số giây; `--mode budget` cắt theo ngưỡng (top-k:
+không nối đoạn, bỏ đoạn < 4 s), `--mode knapsack` chọn theo shot.
+
 **Web Demo** gồm các phần sau:
-- Thanh bên: tải video, chọn preset (⚽ Bóng đá / 🎮 Esports / 🎉 Sự kiện / ⚙️ Tùy chỉnh), chọn cách chấm điểm (late fusion hoặc mô hình AI), kéo trọng số và thời lượng.
-- Biểu đồ Plotly tương tác: S_audio, S_visual, S(t), các vùng được chọn.
-- Bảng mốc thời gian và **keyframe** của từng pha.
+- Thanh bên:
+  - Nguồn video: **Bộ Olympic Highlights** (20 video có nhãn, video giải London 2017 đánh dấu TEST), tải lên, hoặc
+    video trong `sample_data/`.
+  - Cách chấm điểm: **Mô hình AI (GBM)**, Chỉ hình ảnh, Chỉ âm thanh.
+  - Giữ lại bao nhiêu % thời lượng (mặc định 25%); mục *Nâng cao* chỉnh độ dài lấy trước / sau đỉnh, khoảng cách
+    tối thiểu giữa hai đỉnh (mặc định là cách cắt benchmark chọn bằng CV) và σ.
+- Video có nhãn: ô điểm **F1 theo frame, F1 theo lượt thi, AP**; biểu đồ có thêm hai làn **Nhãn** / **Đoạn chọn**
+  (xanh = trúng, cam = lượt thi bị bỏ sót, đỏ = đoạn chọn thừa); tab **So với nhãn** liệt kê từng lượt thi, IoU với
+  đoạn được chọn và cho xem cạnh nhau nhãn với đoạn chọn; tab **So sánh phương pháp** chấm Ngẫu nhiên / Chỉ âm thanh /
+  Chỉ hình ảnh / Mô hình AI trên chính video đó.
+- Biểu đồ Plotly tương tác: S(t), S_audio, S_visual; thanh kéo phóng to với video dài.
+- Bảng mốc thời gian và **keyframe** của từng đoạn.
 - Nút **Cắt & ghép**: xem trực tiếp và tải về `.mp4`.
 - Tab *Đặc trưng chi tiết*: RMS, flux, optical flow, histogram diff, các mốc cắt cảnh, **Mel-spectrogram**.
 
@@ -159,20 +184,21 @@ CV với 20 cách chia fold (đổi bằng `--repeats`). Thư mục `results/` c
 điểm từng video, điểm từng lần chia fold (`olympic_repeated_cv.csv`) và so sánh theo cặp (`olympic_significance.csv`,
 p Wilcoxon).
 
-Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng preset *Sự kiện*:
+Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng lệnh dưới. Ngân sách bằng tổng thời lượng ground-truth;
+Audio-only đạt F1 1.000, Video-only 0.958, Multimodal Fusion (0.5/0.5) 1.000:
 
 ```bash
-uv run python scripts/evaluate_custom.py --preset event
+uv run python scripts/evaluate_custom.py
 ```
 
 Nhóm có thể đánh giá thêm trên **video tự gán nhãn** (ví dụ clip bóng đá thật): thêm `"ten_clip.mp4": [[start, end], ...]` vào
 `sample_data/ground_truth.json`, chép clip vào `sample_data/`, rồi chạy:
 
 ```bash
-uv run python scripts/evaluate_custom.py --preset football
+uv run python scripts/evaluate_custom.py
 ```
 
-Mỗi preset lưu vào file riêng: `results/custom_eval_<preset>.csv` và `results/figures/custom_eval_<preset>.png`.
+Kết quả lưu vào `results/custom_eval.csv` và `results/figures/custom_eval.png`.
 
 ## 4. Cấu trúc thư mục
 
@@ -185,22 +211,23 @@ CS232_VideoHighlight/
 ├── src/
 │   ├── audio_analyzer.py      # [A] Nhánh âm thanh: 16 kHz, RMS/dB, STFT, Spectral Flux, dải 1.5–4 kHz, Mel-spectrogram
 │   ├── video_analyzer.py      # [B] Nhánh video: frame sampling, Optical Flow, HSV histogram SBD, ECR, keyframe
-│   ├── fusion_cutter.py       # [B] Late fusion, chọn đỉnh, knapsack, FFmpeg cắt + fade + concat
+│   ├── fusion_cutter.py       # [B] Late fusion, chọn theo ngân sách / đỉnh / knapsack, FFmpeg cắt + concat
 │   ├── learned_fusion.py      # [A] Mô hình AI (Ridge / Gradient Boosting) học fusion từ nhãn người
 │   ├── evaluate.py            # [A] P/R/F1/IoU, nhãn Olympic Highlights, tách test, F1 frame, F1 lượt thi, AP
-│   ├── pipeline.py            # Pipeline end-to-end, preset, cache, CLI
+│   ├── pipeline.py            # Pipeline end-to-end, tham số chọn đoạn, cache, CLI
 │   ├── synthetic.py           # Sinh video giả lập có highlight biết trước (test/demo)
 │   └── utils.py               # FFmpeg/ffprobe, chuẩn hóa robust, làm mượt
 ├── scripts/
 │   ├── prepare_data.py        # Giải nén nhãn Olympic Highlights, tải 20 video
 │   ├── run_benchmark.py       # CV 16 video, test London 2017 + biểu đồ 300 DPI + mô hình
 │   └── evaluate_custom.py     # Đánh giá trên video tự gán nhãn (ground_truth.json)
-├── tests/                     # 57 test (pytest)
-│   ├── test_pipeline.py       # 7 test end-to-end trên video tổng hợp
+├── tests/                     # 70 test (pytest)
+│   ├── test_pipeline.py       # 12 test end-to-end trên video tổng hợp, cắt theo ngân sách / theo đỉnh
 │   ├── test_regressions.py    # 12 test hồi quy: video ngắn, chọn đoạn, knapsack, CLI, web
-│   ├── test_readme_commands.py # 3 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model
-│   ├── test_robustness.py     # 15 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
-│   ├── test_evaluate.py       # 20 test: đọc nhãn, tách test, F1 frame, F1 lượt thi, AP, chia fold, kiểm định
+│   ├── test_readme_commands.py # 4 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model, cách cắt đã lưu
+│   ├── test_robustness.py     # 16 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
+│   ├── test_app.py            # 4 test Web Demo: video có nhãn, thiếu dữ liệu, video không tiếng, chọn video sau link
+│   ├── test_evaluate.py       # 22 test: đọc nhãn, tách test, F1 frame, F1 lượt thi, AP, chia fold, kiểm định
 │   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
 ├── results/                   # CSV + figures/ (biểu đồ cho báo cáo)

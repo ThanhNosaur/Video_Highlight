@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from src.evaluate import (HL, NHL, UN, SportVideo, assign_folds, average_precision, event_prf, frame_prf,
-                          holdout_split, load_annotation_csv, load_olympic, mask_segments, paired_test, select_budget,
+                          holdout_split, match_events, load_annotation_csv, load_olympic, mask_segments, paired_test, select_budget,
                           sports_scores)
 from src.learned_fusion import make_model
 
@@ -166,3 +166,27 @@ def test_sports_scores_perfect_prediction():
     assert r["ap"] == pytest.approx(1.0)
     assert r["recall"] > 0.9 and r["precision"] > 0.9
     assert (r["ev_precision"], r["ev_recall"]) == (1.0, 1.0)
+
+
+
+def test_sports_scores_event_metrics_follow_post_processing():
+    v = video([(NHL, 0, 99), (HL, 100, 199), (NHL, 200, 399)], fps=10.0)     # 1 lượt thi: 10–20 s
+    score = np.zeros(80)
+    score[20:40] = 1.0                      # trúng lượt thi
+    score[60:63] = 0.9                      # mẩu 1.5 s ở 30–31.5 s: nhiễu
+    loose = sports_scores(score, v, 0.5, budget_s=11.5, cut={"mode": "budget", "merge_gap_s": 0.0, "min_len_s": 1.0})
+    strict = sports_scores(score, v, 0.5, budget_s=11.5, cut={"mode": "budget", "merge_gap_s": 0.0, "min_len_s": 3.0})
+    assert (loose["n_segments"], loose["ev_precision"]) == (2, 0.5)
+    assert (strict["n_segments"], strict["ev_precision"]) == (1, 1.0)
+    assert strict["f1"] == loose["f1"]      # metric theo frame không đổi
+    peaks = sports_scores(score, v, 0.5, budget_s=11.5,
+                          cut={"mode": "peaks", "pre_s": 5.0, "post_s": 5.0, "min_dist_s": 10.0})
+    assert (peaks["n_segments"], peaks["ev_precision"], peaks["f1"]) == (1, 1.0, loose["f1"])
+
+def test_match_events_reports_pairs_in_input_order():
+    gt = [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]
+    pred = [(21.0, 29.0), (100.0, 110.0), (1.0, 9.0)]          # không theo thứ tự thời gian
+    m = match_events(pred, gt)
+    assert set(m) == {0, 2}
+    assert m[0][0] == 1 and m[2][0] == 0
+    assert m[0][1] == pytest.approx(0.8)

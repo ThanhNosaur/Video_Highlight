@@ -107,6 +107,44 @@ def _make_segments(intervals, score, hop_s) -> list[Segment]:
     return segs
 
 
+def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """Các đoạn True liên tiếp: [(đầu, cuối + 1), ...]."""
+    d = np.diff(np.concatenate([[0], np.asarray(mask, np.int8), [0]]))
+    return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
+
+
+def select_budget(score: np.ndarray, hop_s: float, budget_s: float) -> np.ndarray:
+    """Mask các bước có điểm cao nhất, tổng đúng `budget_s` giây (dùng cho metric theo frame)."""
+    score = np.asarray(score, float)
+    k = min(len(score), int(round(budget_s / hop_s)))
+    mask = np.zeros(len(score), bool)
+    mask[np.argsort(-score, kind="stable")[:k]] = True
+    return mask
+
+
+def mask_segments(mask: np.ndarray, hop_s: float, merge_gap_s: float = 2.0,
+                  min_len_s: float = 1.0) -> list[tuple[float, float]]:
+    """Đổi mask thành các đoạn (giây) cho metric theo lượt thi: nối 2 đoạn cách nhau < merge_gap_s, bỏ đoạn
+    ngắn hơn min_len_s. Không áp vào metric theo frame, vì lấp khoảng hở làm tổng thời lượng vượt ngân sách."""
+    mask = np.array(mask, bool)
+    for a, b in _runs(~mask):
+        if a > 0 and b < len(mask) and (b - a) * hop_s < merge_gap_s:
+            mask[a:b] = True
+    return [(a * hop_s, b * hop_s) for a, b in _runs(mask) if (b - a) * hop_s >= min_len_s]
+
+
+def select_by_budget(score: np.ndarray, hop_s: float, budget_s: float, merge_gap_s: float = 2.0,
+                     min_len_s: float = 1.0) -> list[Segment]:
+    """Chọn đoạn đúng như benchmark: các bước điểm cao nhất, tổng `budget_s` giây, rồi nối đoạn gần nhau.
+
+    Điểm phẳng (video tĩnh, không có gì nổi bật) -> không chọn gì, thay vì lấy bừa các bước đầu video."""
+    score = np.asarray(score, float)
+    if score.size == 0 or np.ptp(score) < 1e-6:
+        return []
+    return _make_segments(mask_segments(select_budget(score, hop_s, budget_s), hop_s, merge_gap_s, min_len_s),
+                          score, hop_s)
+
+
 def select_by_peaks(
     score: np.ndarray,
     hop_s: float,
@@ -149,6 +187,30 @@ def select_by_peaks(
         if _total(chosen) >= target_duration:
             break
     return _make_segments(chosen, score, hop_s)
+
+
+# Cách cắt mặc định = cách scripts/run_benchmark.py chọn bằng CV trên tập huấn luyện (lưu ở meta["cut"] của
+# models/learned_fusion.joblib). Chạy lại benchmark mà kết quả khác thì sửa theo; test_readme_commands kiểm tra.
+DEFAULT_CUT = {"mode": "peaks", "pre_s": 7.0, "post_s": 4.0, "min_dist_s": 10.0}
+
+
+def cut_segments(score: np.ndarray, hop_s: float, duration: float, budget_s: float,
+                 cut: dict | None = None) -> list[Segment]:
+    """Cắt S(t) thành các đoạn có tổng thời lượng khoảng `budget_s` giây theo một trong hai cách:
+
+    - {"mode": "budget", "merge_gap_s", "min_len_s"}: lấy các bước điểm cao nhất, nối khoảng hở, bỏ đoạn ngắn;
+    - {"mode": "peaks", "pre_s", "post_s", "min_dist_s"}: lấy đỉnh cao nhất trước, mỗi đỉnh một cửa sổ cố định
+      [t − pre_s, t + post_s], hai đỉnh cách nhau ít nhất min_dist_s.
+    """
+    cut = DEFAULT_CUT if cut is None else cut
+    score = np.asarray(score, float)
+    if score.size == 0 or np.ptp(score) < 1e-6:          # điểm phẳng (video tĩnh): không có gì nổi bật
+        return []
+    if cut["mode"] == "budget":
+        return select_by_budget(score, hop_s, budget_s, cut["merge_gap_s"], cut["min_len_s"])
+    if cut["mode"] == "peaks":
+        return select_by_peaks(score, hop_s, duration, budget_s, cut["pre_s"], cut["post_s"], cut["min_dist_s"], 0.0)
+    raise ValueError(f"Không biết cách cắt: {cut['mode']!r}")
 
 
 def shot_segments(cut_times: np.ndarray, duration: float, max_shot_s: float = 6.0, min_shot_s: float = 1.0):

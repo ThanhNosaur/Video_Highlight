@@ -7,6 +7,10 @@
 > **Cập nhật 2026-12-17:** benchmark TVSum đã được thay bằng **Olympic Highlights**: 16 video huấn luyện và CV,
 > 4 video giải London 2017 làm test (SportCLIP thử rồi bỏ vì cách quay khác hẳn), metric F1 theo frame, F1 theo lượt thi và AP. Các mục nhắc tới TVSum bên dưới là lịch sử của bản v2;
 > cách chạy hiện tại xem README mục 3. Báo cáo và câu hỏi vấn đáp trong `.docs/` cần cập nhật số liệu mới.
+>
+> **Bỏ preset (2026-12-17):** app, CLI và `evaluate_custom.py` chọn đoạn như benchmark (giữ 25% thời lượng, nối đoạn
+> < 2 s). Web Demo lấy bộ Olympic làm trung tâm: video có nhãn hiện điểm F1/AP và tab so sánh phương pháp. Mục 4.7
+> của báo cáo cần số mới: Audio-only F1 1.000, Video-only 0.958, Fusion 1.000 (`results/custom_eval.csv`).
 
 ---
 
@@ -65,7 +69,7 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
       điền tên/MSSV/GVHD ở slide 1 và 18, xuất PDF/PPTX nếu cần nộp.
 - [ ] Bạn còn lại: đọc README → `uv sync --locked` → `uv run pytest tests -v` → `uv run streamlit run app.py`, chạy thử trên máy mình.
 - [ ] **Chuẩn bị 1–2 clip demo thật** (bóng đá / esports 5–15 phút) cho buổi vấn đáp. Nên chạy trước 1 lần cho có cache. Nếu muốn có số liệu riêng cho clip đó: gán nhãn mốc highlight vào `sample_data/ground_truth.json` rồi chạy
-      `uv run python scripts/evaluate_custom.py --preset football`.
+      `uv run python scripts/evaluate_custom.py`.
 - [ ] Đọc lại báo cáo, chỉnh văn phong; xuất Word/PDF nếu thầy yêu cầu nộp file.
 - [ ] Mỗi người ôn phần vấn đáp của mình; tập demo (mở web → chọn video → phân tích → kéo slider → xuất video).
 - [x] Khởi tạo git & đẩy lên GitHub. `.gitignore` đã loại `.venv`, `.cache`, `outputs`, `data/` (TVSum

@@ -1,7 +1,7 @@
-"""Pipeline end-to-end + preset + cache + CLI.
+"""Pipeline end-to-end + cache + CLI.
 
 Ví dụ:
-    python -m src.pipeline video.mp4 --preset football --target 90 --out outputs/highlight.mp4
+    python -m src.pipeline video.mp4 --ratio 0.25 --out outputs/highlight.mp4
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ import numpy as np
 
 from .audio_analyzer import analyze_audio, load_audio
 from .fusion_cutter import (
-    NoHighlightError, Segment, cut_and_concat, fuse_scores, mask_to_segments, select_by_knapsack,
-    select_by_peaks, shot_segments,
+    DEFAULT_CUT, NoHighlightError, Segment, cut_and_concat, cut_segments, fuse_scores, mask_to_segments,
+    select_by_knapsack, shot_segments,
 )
 from .utils import DEFAULT_HOP_S, fmt_time, probe_video, setup_console
 from .video_analyzer import analyze_video
@@ -31,46 +31,36 @@ CACHE_DIR = ROOT / ".cache" / "analysis"
 
 
 # --------------------------------------------------------------------------- #
-# Presets
+# Tham số chọn đoạn
 # --------------------------------------------------------------------------- #
 @dataclass
 class HighlightParams:
-    w_audio: float = 0.6
-    w_video: float = 0.4
+    """Mặc định khớp benchmark Olympic Highlights: chỉ dùng hình ảnh (CV luôn chọn w_a = 0), giữ 25% thời lượng
+    (gần tỷ lệ lượt thi trong bộ dữ liệu) và cắt theo DEFAULT_CUT: cách cắt benchmark chọn bằng CV trên tập huấn
+    luyện (xem results/olympic_cut_sweep.csv)."""
+    w_audio: float = 0.0
+    w_video: float = 1.0
     sigma_s: float = 1.5            # độ rộng làm mượt Gaussian (giây)
-    target_duration: float = 60.0   # tổng thời lượng highlight mong muốn (giây)
-    pre_pad: float = 5.0            # lùi về trước đỉnh (giây) – lấy pha dàn xếp
-    post_pad: float = 5.0           # kéo dài sau đỉnh (giây) – lấy pha ăn mừng
-    min_peak_distance_s: float = 8.0
-    min_score: float = 0.35
-    mode: str = "peaks"             # "peaks" | "knapsack"
-    budget_ratio: float = 0.15      # dùng cho mode knapsack
+    mode: str = DEFAULT_CUT["mode"]   # "peaks" | "budget" | "knapsack"
+    keep_ratio: float = 0.25        # mode budget: tỷ lệ thời lượng giữ lại
+    target_duration: float | None = None   # nếu có: tổng thời lượng highlight (giây), thay cho keep_ratio
+    merge_gap_s: float = 0.0        # mode budget: nối 2 đoạn cách nhau dưới mức này
+    min_len_s: float = 4.0          # mode budget: bỏ đoạn ngắn hơn mức này
+    pre_pad: float = DEFAULT_CUT.get("pre_s", 5.0)                # mode peaks: lùi về trước đỉnh (giây)
+    post_pad: float = DEFAULT_CUT.get("post_s", 5.0)              # mode peaks: kéo dài sau đỉnh (giây)
+    min_peak_distance_s: float = DEFAULT_CUT.get("min_dist_s", 8.0)   # mode peaks: hai đỉnh cách nhau tối thiểu
+    budget_ratio: float = 0.15      # mode knapsack
 
+    def budget_s(self, duration: float) -> float:
+        """Tổng thời lượng highlight (giây) cho video dài `duration` giây."""
+        want = self.keep_ratio * duration if self.target_duration is None else self.target_duration
+        return float(min(max(want, 0.0), duration))
 
-PRESETS: dict[str, dict] = {
-    "football": dict(
-        label="⚽ Bóng đá", w_audio=0.65, w_video=0.35, pre_pad=8.0, post_pad=6.0,
-        target_duration=90.0, min_peak_distance_s=15.0,
-        note="Tiếng khán giả & bình luận viên là tín hiệu mạnh nhất (bàn thắng, cơ hội). "
-             "Lùi 8 s để thấy pha dàn xếp.",
-    ),
-    "esports": dict(
-        label="🎮 Esports (LMHT/Valorant)", w_audio=0.5, w_video=0.5, pre_pad=6.0, post_pad=4.0,
-        target_duration=90.0, min_peak_distance_s=10.0,
-        note="Giao tranh: hiệu ứng kỹ năng nhiều chuyển động + caster hét to.",
-    ),
-    "event": dict(
-        label="🎉 Sự kiện / Vlog", w_audio=0.3, w_video=0.7, pre_pad=3.0, post_pad=3.0,
-        target_duration=45.0, min_peak_distance_s=6.0,
-        note="Video đời thường (diễu hành, flash mob, thú cưng...): ưu tiên tín hiệu hình ảnh.",
-    ),
-    "custom": dict(label="⚙️ Tùy chỉnh", note="Tự kéo thanh trượt."),
-}
-
-
-def preset_params(name: str) -> HighlightParams:
-    cfg = {k: v for k, v in PRESETS.get(name, {}).items() if k not in ("label", "note")}
-    return HighlightParams(**cfg)
+    def cut_spec(self) -> dict:
+        """Cách cắt (đầu vào của cut_segments) ứng với mode budget / peaks."""
+        if self.mode == "budget":
+            return {"mode": "budget", "merge_gap_s": self.merge_gap_s, "min_len_s": self.min_len_s}
+        return {"mode": "peaks", "pre_s": self.pre_pad, "post_s": self.post_pad, "min_dist_s": self.min_peak_distance_s}
 
 
 # --------------------------------------------------------------------------- #
@@ -208,10 +198,7 @@ def select_highlights(analysis: Analysis, params: HighlightParams, score: np.nda
         mask = select_by_knapsack(score, analysis.hop_s, shots, params.budget_ratio)
         segments = mask_to_segments(mask, score, analysis.hop_s)
     else:
-        segments = select_by_peaks(
-            score, analysis.hop_s, duration, params.target_duration,
-            params.pre_pad, params.post_pad, params.min_peak_distance_s, params.min_score,
-        )
+        segments = cut_segments(score, analysis.hop_s, duration, params.budget_s(duration), params.cut_spec())
     return full_score, segments
 
 
@@ -233,22 +220,15 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="CS232 – Tự động tạo video highlight đa phương thức")
     ap.add_argument("video")
     ap.add_argument("--out", default=None)
-    ap.add_argument("--preset", default="football", choices=list(PRESETS))
-    ap.add_argument("--target", type=float, default=None, help="Thời lượng highlight mục tiêu (giây)")
-    ap.add_argument("--w-audio", type=float, default=None)
-    ap.add_argument("--w-video", type=float, default=None)
-    ap.add_argument("--mode", choices=["peaks", "knapsack"], default=None)
+    ap.add_argument("--ratio", type=float, default=0.25, help="Tỷ lệ thời lượng giữ lại (mặc định 0.25)")
+    ap.add_argument("--target", type=float, default=None, help="Tổng thời lượng highlight (giây), thay cho --ratio")
+    ap.add_argument("--w-audio", type=float, default=0.0, help="Trọng số âm thanh (w_video = 1 − w_audio)")
+    ap.add_argument("--mode", choices=["peaks", "budget", "knapsack"], default=DEFAULT_CUT["mode"],
+                    help="peaks: cắt theo đỉnh (mặc định, như benchmark); budget: theo ngưỡng; knapsack: theo shot")
     args = ap.parse_args(argv)
 
-    params = preset_params(args.preset)
-    if args.target is not None:
-        params.target_duration = args.target
-    if args.w_audio is not None:
-        params.w_audio = args.w_audio
-    if args.w_video is not None:
-        params.w_video = args.w_video
-    if args.mode:
-        params.mode = args.mode
+    params = HighlightParams(w_audio=args.w_audio, w_video=1 - args.w_audio, mode=args.mode,
+                             keep_ratio=args.ratio, target_duration=args.target)
     out = args.out or str(ROOT / "outputs" / (Path(args.video).stem + "_highlight.mp4"))
 
     def prog(f, msg):
@@ -258,7 +238,7 @@ def main(argv=None):
         res = run(args.video, out, params, progress=prog)
     except NoHighlightError as e:
         print()
-        raise SystemExit(f"{e} Thử đổi --mode hoặc tăng --target.") from None
+        raise SystemExit(f"{e} Thử đổi --mode hoặc tăng --ratio.") from None
     print()
     if res["analysis"].warning:
         print(f"!! {res['analysis'].warning}")

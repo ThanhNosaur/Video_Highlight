@@ -21,7 +21,9 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import wilcoxon
 
-from .fusion_cutter import segments_to_mask
+from .fusion_cutter import (  # noqa: F401 (dùng lại ở test, script)
+    cut_segments, mask_segments, segments_to_mask, select_budget,
+)
 
 # --------------------------------------------------------------------------- #
 # Metric cơ bản
@@ -166,6 +168,10 @@ def load_olympic(root: str | Path) -> list[SportVideo]:
     return videos
 
 
+TEST_COMPETITION = "World Championships London 2017"     # giải giữ lại làm tập test (1 video / môn)
+SPORT_VI = {"High Jump": "Nhảy cao", "Javelin": "Ném lao", "Long Jump": "Nhảy xa", "Pole Vault": "Nhảy sào"}
+
+
 def holdout_split(videos: list[SportVideo], competition: str) -> tuple[list[SportVideo], list[SportVideo]]:
     """Tách tập test là mọi video của một giải đấu, phần còn lại để huấn luyện.
 
@@ -204,62 +210,45 @@ def _iou(a: tuple[float, float], b: tuple[float, float]) -> float:
     return inter / union if union > 0 else 0.0
 
 
-def event_prf(pred, gt, iou_thr: float = 0.3) -> tuple[float, float, float]:
-    """P/R/F1 theo lượt thi: duyệt đoạn dự đoán theo thời gian, ghép với lượt chưa ghép có IoU lớn nhất (>= ngưỡng)."""
+def match_events(pred, gt, iou_thr: float = 0.3) -> dict[int, tuple[int, float]]:
+    """Ghép 1–1 đoạn dự đoán với lượt thi: duyệt đoạn theo thời gian, ghép với lượt chưa ghép có IoU lớn nhất
+    (>= ngưỡng). Trả về {chỉ số đoạn trong `pred`: (chỉ số lượt thi trong `gt`, IoU)}."""
     used: set[int] = set()
-    tp = 0
-    for p in sorted(pred):
+    pairs: dict[int, tuple[int, float]] = {}
+    for i in sorted(range(len(pred)), key=lambda i: tuple(pred[i])):
         best, best_iou = None, iou_thr
         for j, g in enumerate(gt):
-            iou = _iou(p, g)
+            iou = _iou(pred[i], g)
             if j not in used and iou >= best_iou and (best is None or iou > best_iou):
                 best, best_iou = j, iou
         if best is not None:
             used.add(best)
-            tp += 1
+            pairs[i] = (best, best_iou)
+    return pairs
+
+
+def event_prf(pred, gt, iou_thr: float = 0.3) -> tuple[float, float, float]:
+    """P/R/F1 theo lượt thi, ghép 1–1 bằng `match_events`."""
+    tp = len(match_events(pred, gt, iou_thr))
     prec = tp / len(pred) if len(pred) else 0.0
     rec = tp / len(gt) if len(gt) else 0.0
     f = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
     return prec, rec, f
 
 
-def _runs(mask: np.ndarray) -> list[tuple[int, int]]:
-    """Các đoạn True liên tiếp: [(đầu, cuối + 1), ...]."""
-    d = np.diff(np.concatenate([[0], np.asarray(mask, np.int8), [0]]))
-    return list(zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)))
-
-
-def select_budget(score: np.ndarray, hop_s: float, budget_s: float) -> np.ndarray:
-    """Mask các bước có điểm cao nhất, tổng đúng `budget_s` giây (dùng cho metric theo frame)."""
-    score = np.asarray(score, float)
-    k = min(len(score), int(round(budget_s / hop_s)))
-    mask = np.zeros(len(score), bool)
-    mask[np.argsort(-score, kind="stable")[:k]] = True
-    return mask
-
-
-def mask_segments(mask: np.ndarray, hop_s: float, merge_gap_s: float = 2.0,
-                  min_len_s: float = 1.0) -> list[tuple[float, float]]:
-    """Đổi mask thành các đoạn (giây) cho metric theo lượt thi: nối 2 đoạn cách nhau < merge_gap_s, bỏ đoạn
-    ngắn hơn min_len_s. Không áp vào metric theo frame, vì lấp khoảng hở làm tổng thời lượng vượt ngân sách."""
-    mask = np.array(mask, bool)
-    for a, b in _runs(~mask):
-        if a > 0 and b < len(mask) and (b - a) * hop_s < merge_gap_s:
-            mask[a:b] = True
-    return [(a * hop_s, b * hop_s) for a, b in _runs(mask) if (b - a) * hop_s >= min_len_s]
-
-
-def sports_scores(score: np.ndarray, video: SportVideo, hop_s: float, budget_s: float | None = None) -> dict:
+def sports_scores(score: np.ndarray, video: SportVideo, hop_s: float, budget_s: float | None = None,
+                  cut: dict | None = None) -> dict:
     """Mọi metric của 1 video từ điểm S(t) theo bước hop_s.
 
     Ngân sách mặc định = tổng thời lượng highlight thật (giống evaluate_custom.py). Dự đoán theo bước được trải ra
-    từng frame gốc để chấm ở đúng độ phân giải của nhãn.
+    từng frame gốc để chấm ở đúng độ phân giải của nhãn. `cut` (xem `cut_segments`, mặc định DEFAULT_CUT) chỉ ảnh
+    hưởng metric theo lượt thi; F1 theo frame chấm mask top-k cùng ngân sách, AP chấm thứ tự điểm.
     """
     score = np.asarray(score, float)
     gt = video.highlights_s()
     budget = sum(e - s for s, e in gt) if budget_s is None else budget_s
     mask = select_budget(score, hop_s, budget)
-    segments = mask_segments(mask, hop_s)
+    segments = [(s.start, s.end) for s in cut_segments(score, hop_s, len(score) * hop_s, budget, cut)]
 
     labels = video.frame_labels()
     step_of_frame = np.minimum((np.arange(len(labels)) / video.fps / hop_s).astype(int), len(score) - 1)
