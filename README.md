@@ -119,7 +119,7 @@ uv run python -m src.synthetic sample_data/synthetic_demo.mp4
 
 ## 3. Tái lập kết quả đánh giá trên TVSum
 
-TVSum (Song et al., CVPR 2015) là benchmark Video Summarization được giới thiệu trong bài giảng [2, bài 14]. Dataset gồm 50 video
+TVSum (Song et al., CVPR 2015) là benchmark Video Summarization được giới thiệu trong bài giảng của môn học. Dataset gồm 50 video
 thuộc 10 thể loại; mỗi video có 20 người chấm điểm quan trọng.
 
 Tạo thư mục và tải dataset (~672 MB). Dataset chỉ dùng cho nghiên cứu phi thương mại, **không phân phối lại**.
@@ -203,39 +203,14 @@ CS232_VideoHighlight/
 
 ## 5. Tài liệu tham khảo
 
-**Giáo trình và bài giảng**
-
-1. Z.-N. Li, M. S. Drew, J. Liu, *Fundamentals of Multimedia*, 2nd ed., Springer, 2014.
-2. ThS. Đỗ Văn Tiến, *Slide bài giảng CS232 – Tính toán Đa phương tiện*, Khoa Khoa học Máy tính, Trường Đại học Công nghệ
-   Thông tin (UIT), ĐHQG TP.HCM. Các bài được dùng trong đồ án:
-   - Bài 6: Dữ liệu Audio – Cơ sở lý thuyết và đặc tính kỹ thuật (lấy mẫu, biên độ)
-   - Bài 7: Dữ liệu Audio – Lưu trữ và định dạng dữ liệu audio
-   - Bài 8: Dữ liệu Audio – Một số bài toán với dữ liệu Audio (spectrogram, Mel)
-   - Bài 12: Dữ liệu Video – Tổng quan và một số thông số kỹ thuật (frame rate, độ phân giải)
-   - Bài 13: Dữ liệu Video và các bài toán tiền xử lý (shot boundary detection, frame sampling, keyframe)
-   - Bài 14: Dữ liệu Video và một số bài toán (video summarization)
-
-**Video summarization và cách đánh giá**
-
-3. Y. Song, J. Vallmitjana, A. Stent, A. Jaimes, "TVSum: Summarizing Web Videos Using Titles," *CVPR*, 2015, pp. 5179–5187.
-4. M. Gygli, H. Grabner, H. Riemenschneider, L. Van Gool, "Creating Summaries from User Videos," *ECCV*, 2014, pp. 505–520
-   (SumMe).
-5. K. Zhang, W.-L. Chao, F. Sha, K. Grauman, "Video Summarization with Long Short-Term Memory," *ECCV*, 2016, pp. 766–782
-   (giao thức F-score knapsack 15%).
-6. M. Otani, Y. Nakashima, E. Rahtu, J. Heikkilä, "Rethinking the Evaluation of Video Summaries," *CVPR*, 2019, pp. 7596–7604
-   (Kendall τ / Spearman ρ).
-
-**Đặc trưng hình ảnh và âm thanh**
-
-7. G. Farnebäck, "Two-Frame Motion Estimation Based on Polynomial Expansion," *SCIA*, 2003, pp. 363–370 (Optical Flow).
-8. R. Zabih, J. Miller, K. Mai, "A Feature-Based Algorithm for Detecting and Classifying Scene Breaks," *ACM Multimedia*, 1995,
-   pp. 189–200 (ECR).
-9. S. Dixon, "Onset Detection Revisited," *DAFx*, 2006, pp. 133–137 (Spectral Flux).
-
-**Thư viện và công cụ**
-
-10. B. McFee et al., "librosa: Audio and Music Signal Analysis in Python," *SciPy*, 2015.
-11. F. Pedregosa et al., "Scikit-learn: Machine Learning in Python," *JMLR*, vol. 12, 2011, pp. 2825–2830.
-12. G. Bradski, "The OpenCV Library," *Dr. Dobb's Journal of Software Tools*, 2000.
-13. FFmpeg, https://ffmpeg.org
-14. Streamlit, https://streamlit.io
+- Slide bài giảng CS232 – Tính toán Đa phương tiện, ThS. Đỗ Văn Tiến, Trường ĐH Công nghệ Thông tin (UIT), ĐHQG TP.HCM.
+- Z.-N. Li, M. S. Drew, J. Liu, *Fundamentals of Multimedia*, Springer, 2014.
+- Y. Song et al., "TVSum: Summarizing Web Videos Using Titles," CVPR 2015.
+- M. Gygli et al., "Creating Summaries from User Videos," ECCV 2014.
+- K. Zhang et al., "Video Summarization with Long Short-Term Memory," ECCV 2016.
+- M. Otani et al., "Rethinking the Evaluation of Video Summaries," CVPR 2019.
+- G. Farnebäck, "Two-Frame Motion Estimation Based on Polynomial Expansion," SCIA 2003.
+- R. Zabih et al., "A Feature-Based Algorithm for Detecting and Classifying Scene Breaks," ACM MM 1995.
+- S. Dixon, "Onset Detection Revisited," DAFx 2006.
+- B. McFee et al., "librosa: Audio and Music Signal Analysis in Python," SciPy 2015.
+- F. Pedregosa et al., "Scikit-learn: Machine Learning in Python," JMLR 2011.
