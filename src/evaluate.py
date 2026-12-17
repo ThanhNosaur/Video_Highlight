@@ -2,12 +2,14 @@
 
 1. Metric trên khoảng thời gian (dùng cho video tự gán nhãn, format ground_truth.json):
      Precision, Recall, F1 (theo thời lượng chồng lấp), Temporal IoU, Compression Ratio.
-2. Giao thức benchmark TVSum (Song et al., CVPR 2015) – dataset được nhắc trong slide [14]:
-     - 50 video, 10 thể loại, mỗi video 20 người chấm điểm quan trọng 1–5 cho từng đoạn 2 s.
-     - F-score: tóm tắt máy (knapsack 15%) so với tóm tắt của từng người (knapsack 15% trên cùng shot),
-       lấy trung bình trên 20 người (Zhang et al., ECCV 2016).
-     - Kendall τ / Spearman ρ giữa điểm dự đoán và điểm của từng người (Otani et al., CVPR 2019),
-       vì F-score knapsack bị biết là ít nhạy với chất lượng điểm số.
+2. Benchmark highlight thể thao: Olympic Highlights v1.1 (M. Rodrigo, C. Cuevas, N. García – UPM).
+     - Nhãn theo frame: Highlight (HL), Uncertainty (UN: dải dung sai 15 frame trước, 30 frame sau mỗi highlight),
+       Not a highlight (NHL).
+     - P/R/F1 theo frame, bỏ frame UN (giao thức không xét danh tính của Olympic Highlights).
+     - P/R/F1 theo lượt thi: ghép 1-1 theo thứ tự thời gian với lượt chưa ghép có IoU lớn nhất, IoU >= 0.3.
+       Giao thức gốc còn yêu cầu đúng tên vận động viên; pipeline không nhận diện người nên bỏ điều kiện này.
+     - AP theo frame (nhóm bổ sung): đo thứ tự điểm S(t), không phụ thuộc ngưỡng cắt.
+     Mỗi metric tính trên từng video rồi lấy trung bình các video.
 """
 from __future__ import annotations
 
@@ -17,9 +19,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from scipy.stats import kendalltau, spearmanr, wilcoxon
+from scipy.stats import wilcoxon
 
-from .fusion_cutter import select_by_knapsack, segments_to_mask
+from .fusion_cutter import (  # noqa: F401 (dùng lại ở test, script)
+    cut_segments, mask_segments, segments_to_mask, select_budget,
+)
 
 # --------------------------------------------------------------------------- #
 # Metric cơ bản
@@ -65,10 +69,10 @@ def load_ground_truth(path: str | Path) -> dict[str, list[tuple[float, float]]]:
 # Cross-validation lặp lại & kiểm định
 # --------------------------------------------------------------------------- #
 def assign_folds(categories: dict[str, str], repeat: int = 0, n_folds: int = 5) -> dict[str, int]:
-    """Chia fold phân tầng theo thể loại (mỗi fold có 1 video / thể loại với TVSum): {video_id: fold}.
+    """Chia fold phân tầng theo môn (Olympic Highlights: mỗi fold có 1 video / môn): {video_id: fold}.
 
-    repeat = 0 chia theo thứ tự tên; repeat >= 1 xáo trộn trong từng thể loại (tái lập được). Chạy nhiều lần chia
-    để biết điểm CV dao động bao nhiêu, vì với 50 video một lần chia duy nhất có thể may hoặc rủi.
+    repeat = 0 chia theo thứ tự tên; repeat >= 1 xáo trộn trong từng môn (tái lập được). Chạy nhiều lần chia
+    để biết điểm CV dao động bao nhiêu, vì với 20 video một lần chia duy nhất có thể may hoặc rủi.
     """
     rng = np.random.default_rng(repeat)
     folds = {}
@@ -91,106 +95,164 @@ def paired_test(a, b, n_boot: int = 10_000) -> dict:
 
 
 # --------------------------------------------------------------------------- #
-# TVSum
+# Nhãn theo frame: Olympic Highlights
 # --------------------------------------------------------------------------- #
-TVSUM_CATEGORIES = {
-    "VT": "Changing Vehicle Tire", "VU": "Getting Vehicle Unstuck", "GA": "Grooming an Animal",
-    "MS": "Making Sandwich", "PK": "Parkour", "PR": "Parade", "FM": "Flash Mob Gathering",
-    "BK": "Bee Keeping", "BT": "Attempting Bike Tricks", "DS": "Dog Show",
-}
+HL, NHL, UN = 1, 0, -1
+EVENT_CODES = {"Highlight": HL, "Not a highlight": NHL, "Uncertainty": UN}
+
+
+def load_annotation_csv(path: str | Path) -> list[tuple[int, int, int]]:
+    """Đọc file nhãn: các dòng (loại, frame đầu, frame cuối) – frame cuối được tính vào đoạn."""
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        return [(EVENT_CODES[r["Event type"].strip()], int(r["First frame"]), int(r["Last frame"]))
+                for r in csv.DictReader(f)]
 
 
 @dataclass
-class TVSumVideo:
+class SportVideo:
     video_id: str
-    category: str
-    title: str
-    path: Path
-    user_scores: np.ndarray     # (20, n_frames) điểm 1–5 theo từng frame
+    sport: str
+    path: Path | None
+    fps: float                              # fps gốc mà chỉ số frame trong nhãn dựa vào
+    events: list[tuple[int, int, int]]      # (HL | NHL | UN, frame đầu, frame cuối)
+    competition: str = ""                   # giải đấu (vd: "World Championships London 2017")
 
-    def step_scores(self, fps: float, n_steps: int, hop_s: float) -> np.ndarray:
-        """Đưa điểm từng frame về trục thời gian bước hop_s: (20, n_steps)."""
-        n_frames = self.user_scores.shape[1]
-        step_idx = np.minimum((np.arange(n_frames) / fps / hop_s).astype(int), n_steps - 1)
-        out = np.zeros((self.user_scores.shape[0], n_steps))
-        cnt = np.bincount(step_idx, minlength=n_steps).astype(float)
-        for u in range(self.user_scores.shape[0]):
-            out[u] = np.bincount(step_idx, weights=self.user_scores[u], minlength=n_steps)
-        filled = cnt > 0
-        out[:, filled] /= cnt[filled]
-        # các bước không có frame (hiếm, ở cuối video) -> lấy giá trị bước trước
-        for i in np.flatnonzero(~filled):
-            out[:, i] = out[:, i - 1] if i > 0 else 1.0
+    @property
+    def n_frames(self) -> int:
+        return max((b for _, _, b in self.events), default=-1) + 1
+
+    def frame_labels(self) -> np.ndarray:
+        """Nhãn từng frame. Tô theo thứ tự NHL -> UN -> HL: dải UN chồng lên lượt thi kế tiếp không che mất lượt đó.
+        Frame không thuộc dòng nào được coi là UN (bỏ qua khi chấm)."""
+        labels = np.full(self.n_frames, UN, np.int8)
+        for code in (NHL, UN, HL):
+            for c, a, b in self.events:
+                if c == code:
+                    labels[a: b + 1] = code
+        return labels
+
+    def step_labels(self, n_steps: int, hop_s: float) -> np.ndarray:
+        """Nhãn trên trục thời gian bước hop_s: lấy nhãn của frame nằm giữa bước (ngoài phạm vi nhãn -> UN)."""
+        labels = self.frame_labels()
+        centre = ((np.arange(n_steps) + 0.5) * hop_s * self.fps).astype(int)
+        out = np.full(n_steps, UN, np.int8)
+        ok = centre < len(labels)
+        out[ok] = labels[centre[ok]]
         return out
 
+    def highlights_s(self) -> list[tuple[float, float]]:
+        """Các lượt thi (Highlight) theo giây: [frame đầu / fps, (frame cuối + 1) / fps)."""
+        return [(a / self.fps, (b + 1) / self.fps) for c, a, b in self.events if c == HL]
 
-def find_tvsum_root(base: str | Path) -> Path:
+
+def find_olympic_root(base: str | Path) -> Path:
     base = Path(base)
-    for p in [base, *base.rglob("*")]:
-        if p.is_dir() and (p / "data" / "ydata-tvsum50-anno.tsv").exists():
+    for p in [base, *sorted(base.rglob("*"))]:
+        if p.is_dir() and (p / "videos.csv").exists():
             return p
-    raise FileNotFoundError(f"Không tìm thấy TVSum (ydata-tvsum50-anno.tsv) trong {base}")
+    raise FileNotFoundError(f"Không tìm thấy Olympic Highlights (videos.csv) trong {base}")
 
 
-def load_tvsum(root: str | Path) -> list[TVSumVideo]:
-    root = find_tvsum_root(root)
-    info = {}
-    with open(root / "data" / "ydata-tvsum50-info.tsv", encoding="utf-8") as f:
-        for row in csv.DictReader(f, delimiter="\t"):
-            info[row["video_id"]] = row
-    scores: dict[str, list[np.ndarray]] = {}
-    cats: dict[str, str] = {}
-    with open(root / "data" / "ydata-tvsum50-anno.tsv", encoding="utf-8") as f:
-        for line in f:
-            vid, cat, s = line.rstrip("\n").split("\t")
-            scores.setdefault(vid, []).append(np.array([float(x) for x in s.split(",")]))
-            cats[vid] = cat
+def load_olympic(root: str | Path) -> list[SportVideo]:
+    """Olympic Highlights v1.1: videos.csv + <Môn>/<tên>.csv; video tải về đặt ở <root>/videos/<tên>.mp4."""
+    root = find_olympic_root(root)
     videos = []
-    for vid, rows in scores.items():
-        n = min(len(r) for r in rows)
-        videos.append(TVSumVideo(
-            video_id=vid, category=cats[vid], title=info.get(vid, {}).get("title", vid),
-            path=root / "video" / f"{vid}.mp4", user_scores=np.stack([r[:n] for r in rows]),
-        ))
-    videos.sort(key=lambda v: (v.category, v.video_id))
+    with open(root / "videos.csv", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            gt = root / row["sport"] / row["ground_truth_file"]
+            vid = Path(row["ground_truth_file"]).stem
+            videos.append(SportVideo(video_id=vid, sport=row["sport"], path=root / "videos" / f"{vid}.mp4",
+                                     fps=float(row["fps"]), events=load_annotation_csv(gt),
+                                     competition=row.get("competition", "")))
+    videos.sort(key=lambda v: (v.sport, v.video_id))
     return videos
 
 
-def user_summaries(user_steps: np.ndarray, hop_s: float, shots, budget: float = 0.15) -> np.ndarray:
-    """Tóm tắt nhị phân của từng người (knapsack trên cùng tập shot): (n_users, n_steps)."""
-    return np.stack([select_by_knapsack(u, hop_s, shots, budget) for u in user_steps])
+TEST_COMPETITION = "World Championships London 2017"     # giải giữ lại làm tập test (1 video / môn)
+SPORT_VI = {"High Jump": "Nhảy cao", "Javelin": "Ném lao", "Long Jump": "Nhảy xa", "Pole Vault": "Nhảy sào"}
 
 
-def tvsum_scores(pred_score: np.ndarray, user_steps: np.ndarray, hop_s: float, shots,
-                 budget: float = 0.15, user_masks: np.ndarray | None = None) -> dict:
-    """F-score (trung bình theo người) + Kendall τ + Spearman ρ (trung bình theo người)."""
-    n = min(len(pred_score), user_steps.shape[1])
-    pred_score, user_steps = pred_score[:n], user_steps[:, :n]
-    if user_masks is None:
-        user_masks = user_summaries(user_steps, hop_s, shots, budget)
-    pred_mask = select_by_knapsack(pred_score, hop_s, shots, budget)
-    prf = np.array([f1_overlap(pred_mask, m[:n]) for m in user_masks])
-    taus, rhos = [], []
-    for u in user_steps:
-        if np.std(pred_score) < 1e-12 or np.std(u) < 1e-12:
-            taus.append(0.0)
-            rhos.append(0.0)
-            continue
-        taus.append(kendalltau(pred_score, u).statistic)
-        rhos.append(spearmanr(pred_score, u).statistic)
-    return {
-        "precision": float(prf[:, 0].mean()), "recall": float(prf[:, 1].mean()),
-        "f1": float(prf[:, 2].mean()), "f1_max": float(prf[:, 2].max()),
-        "kendall": float(np.nanmean(taus)), "spearman": float(np.nanmean(rhos)),
-    }
+def holdout_split(videos: list[SportVideo], competition: str) -> tuple[list[SportVideo], list[SportVideo]]:
+    """Tách tập test là mọi video của một giải đấu, phần còn lại để huấn luyện.
+
+    Giữ nguyên cả giải: mô hình học cả cách nhà đài quay và cắt cảnh, nên video cùng giải nằm ở tập huấn luyện sẽ làm
+    điểm test cao hơn thực tế."""
+    test = [v for v in videos if v.competition == competition]
+    if not test:
+        raise ValueError(f"Không có video nào của giải '{competition}'")
+    return [v for v in videos if v.competition != competition], test
 
 
-def human_upper_bound(user_steps: np.ndarray, hop_s: float, shots, budget: float = 0.15) -> dict:
-    """Leave-one-out giữa người với người: mỗi người được chấm như một "mô hình" so với 19 người còn lại."""
-    masks = user_summaries(user_steps, hop_s, shots, budget)
-    res = []
-    for u in range(user_steps.shape[0]):
-        others = np.delete(np.arange(user_steps.shape[0]), u)
-        r = tvsum_scores(user_steps[u], user_steps[others], hop_s, shots, budget, masks[others])
-        res.append(r)
-    return {k: float(np.mean([r[k] for r in res])) for k in res[0]}
+# --------------------------------------------------------------------------- #
+# Metric của benchmark thể thao
+# --------------------------------------------------------------------------- #
+def frame_prf(pred: np.ndarray, labels: np.ndarray) -> tuple[float, float, float]:
+    """P/R/F1 theo frame, bỏ các frame UN."""
+    labels = np.asarray(labels)
+    keep = labels != UN
+    return f1_overlap(np.asarray(pred, bool)[keep], labels[keep] == HL)
+
+
+def average_precision(score: np.ndarray, labels: np.ndarray) -> float:
+    """AP của điểm số với nhãn HL/NHL (bỏ UN). NaN nếu video không có highlight nào."""
+    from sklearn.metrics import average_precision_score
+    labels = np.asarray(labels)
+    keep = labels != UN
+    y = labels[keep] == HL
+    if not y.any():
+        return float("nan")
+    return float(average_precision_score(y, np.asarray(score, float)[keep]))
+
+
+def _iou(a: tuple[float, float], b: tuple[float, float]) -> float:
+    inter = max(0.0, min(a[1], b[1]) - max(a[0], b[0]))
+    union = (a[1] - a[0]) + (b[1] - b[0]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def match_events(pred, gt, iou_thr: float = 0.3) -> dict[int, tuple[int, float]]:
+    """Ghép 1–1 đoạn dự đoán với lượt thi: duyệt đoạn theo thời gian, ghép với lượt chưa ghép có IoU lớn nhất
+    (>= ngưỡng). Trả về {chỉ số đoạn trong `pred`: (chỉ số lượt thi trong `gt`, IoU)}."""
+    used: set[int] = set()
+    pairs: dict[int, tuple[int, float]] = {}
+    for i in sorted(range(len(pred)), key=lambda i: tuple(pred[i])):
+        best, best_iou = None, iou_thr
+        for j, g in enumerate(gt):
+            iou = _iou(pred[i], g)
+            if j not in used and iou >= best_iou and (best is None or iou > best_iou):
+                best, best_iou = j, iou
+        if best is not None:
+            used.add(best)
+            pairs[i] = (best, best_iou)
+    return pairs
+
+
+def event_prf(pred, gt, iou_thr: float = 0.3) -> tuple[float, float, float]:
+    """P/R/F1 theo lượt thi, ghép 1–1 bằng `match_events`."""
+    tp = len(match_events(pred, gt, iou_thr))
+    prec = tp / len(pred) if len(pred) else 0.0
+    rec = tp / len(gt) if len(gt) else 0.0
+    f = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
+    return prec, rec, f
+
+
+def sports_scores(score: np.ndarray, video: SportVideo, hop_s: float, budget_s: float | None = None,
+                  cut: dict | None = None) -> dict:
+    """Mọi metric của 1 video từ điểm S(t) theo bước hop_s.
+
+    Ngân sách mặc định = tổng thời lượng highlight thật (giống evaluate_custom.py). Dự đoán theo bước được trải ra
+    từng frame gốc để chấm ở đúng độ phân giải của nhãn. `cut` (xem `cut_segments`, mặc định DEFAULT_CUT) chỉ ảnh
+    hưởng metric theo lượt thi; F1 theo frame chấm mask top-k cùng ngân sách, AP chấm thứ tự điểm.
+    """
+    score = np.asarray(score, float)
+    gt = video.highlights_s()
+    budget = sum(e - s for s, e in gt) if budget_s is None else budget_s
+    mask = select_budget(score, hop_s, budget)
+    segments = [(s.start, s.end) for s in cut_segments(score, hop_s, len(score) * hop_s, budget, cut)]
+
+    labels = video.frame_labels()
+    step_of_frame = np.minimum((np.arange(len(labels)) / video.fps / hop_s).astype(int), len(score) - 1)
+    p, r, f = frame_prf(mask[step_of_frame], labels)
+    ep, er, ef = event_prf(segments, gt)
+    return {"precision": p, "recall": r, "f1": f, "ev_precision": ep, "ev_recall": er, "ev_f1": ef,
+            "ap": average_precision(score[step_of_frame], labels), "n_segments": len(segments)}

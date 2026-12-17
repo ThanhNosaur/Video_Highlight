@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT))
 from src.audio_analyzer import analyze_audio  # noqa: E402
 from src.evaluate import f1_overlap, temporal_iou  # noqa: E402
 from src.fusion_cutter import (  # noqa: E402
-    knapsack_select, segments_to_mask, select_by_knapsack, shot_segments,
+    cut_segments, knapsack_select, segments_to_mask, select_by_budget, select_by_knapsack, shot_segments,
 )
 from src.pipeline import HighlightParams, analyze, run, select_highlights  # noqa: E402
 from src.synthetic import make_synthetic_video  # noqa: E402
@@ -87,3 +87,43 @@ def test_shot_segments_cover_video():
     assert shots[0][0] == 0.0 and abs(shots[-1][1] - 30.0) < 1e-9
     assert all(e - s <= 6.0 + 1e-9 for s, e in shots)
     assert all(abs(shots[i][1] - shots[i + 1][0]) < 1e-9 for i in range(len(shots) - 1))
+
+
+# ---------------------------------------------------------------- chọn theo ngân sách (giống benchmark)
+def test_select_by_budget_matches_benchmark_selection():
+    score = np.zeros(100)
+    score[20:30] = 1.0
+    score[33:40] = 0.9                                   # hai cụm cách nhau 1.5 s -> nối thành một đoạn
+    segs = select_by_budget(score, 0.5, budget_s=8.5)
+    assert [(s.start, s.end) for s in segs] == [(10.0, 20.0)]
+    assert segs[0].rank == 1 and segs[0].peak_score == 1.0
+
+
+def test_select_by_budget_flat_score_selects_nothing():
+    assert select_by_budget(np.full(100, 0.3), 0.5, budget_s=10.0) == []
+
+
+def test_cut_segments_peaks_puts_fixed_window_around_each_peak():
+    score = np.zeros(200)                                     # 100 s, bước 0.5 s
+    score[39:42] = [0.5, 1.0, 0.5]                            # đỉnh ở bước 40 -> t = 20.25 s
+    score[119:122] = [0.4, 0.8, 0.4]                          # đỉnh ở bước 120 -> t = 60.25 s
+    cut = {"mode": "peaks", "pre_s": 6.0, "post_s": 4.0, "min_dist_s": 10.0}
+    segs = [(s.start, s.end) for s in cut_segments(score, 0.5, 100.0, 20.0, cut)]
+    assert segs == [pytest.approx((14.25, 24.25)), pytest.approx((54.25, 64.25))]
+    budget = {"mode": "budget", "merge_gap_s": 0.0, "min_len_s": 1.0}
+    assert [(s.start, s.end) for s in cut_segments(score, 0.5, 100.0, 3.0, budget)] == [(19.5, 21.0), (59.5, 61.0)]
+    assert cut_segments(np.full(200, 0.3), 0.5, 100.0, 20.0, cut) == []          # điểm phẳng -> không chọn gì
+
+
+def test_default_params_cut_like_the_benchmark():
+    from src.fusion_cutter import DEFAULT_CUT
+    p = HighlightParams()
+    assert p.cut_spec() == DEFAULT_CUT
+    assert HighlightParams(mode="budget", merge_gap_s=1.0, min_len_s=3.0).cut_spec() == \
+        {"mode": "budget", "merge_gap_s": 1.0, "min_len_s": 3.0}
+
+
+def test_budget_is_ratio_of_duration_unless_target_given():
+    assert HighlightParams(keep_ratio=0.25).budget_s(40.0) == 10.0
+    assert HighlightParams(target_duration=6.0).budget_s(40.0) == 6.0
+    assert HighlightParams(keep_ratio=0.5, target_duration=99.0).budget_s(10.0) == 10.0

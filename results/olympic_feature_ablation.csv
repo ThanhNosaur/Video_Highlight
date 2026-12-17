@@ -1,0 +1,10 @@
+feature,modality,f1,ev_f1,ap
+hist_diff,video,0.3761,0.3940,0.4030
+shot_density,video,0.3651,0.4212,0.3942
+ecr,video,0.3409,0.3965,0.3551
+object_motion,video,0.3345,0.4001,0.3504
+camera_motion,video,0.2617,0.3092,0.2921
+loud_contrast,audio,0.2834,0.3807,0.2919
+hf_energy,audio,0.2569,0.3130,0.2736
+loudness,audio,0.2398,0.3169,0.2631
+flux,audio,0.2368,0.2378,0.2580

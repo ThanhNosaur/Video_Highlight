@@ -12,7 +12,6 @@ from src.pipeline import ROOT, HighlightParams, analyze, file_fingerprint, main,
 from src.synthetic import make_synthetic_video
 from src.utils import run_cmd
 
-DEMO = ROOT / "sample_data" / "synthetic_demo.mp4"
 
 
 @pytest.fixture(scope="module")
@@ -23,10 +22,10 @@ def clips(tmp_path_factory):
             make_synthetic_video(d / "b.mp4", duration=12.0, highlights=[(5.0, 8.0)]))
 
 
-def truncated_copy(out, keep):
+def truncated_copy(demo, out, keep):
     """Bản sao bị cụt của video demo: phần đầu file (moov) còn nguyên nên vẫn khai báo đủ 60 s."""
     full = out.with_name("faststart.mp4")
-    run_cmd(["ffmpeg", "-y", "-v", "error", "-i", str(DEMO), "-c", "copy", "-movflags", "+faststart", str(full)])
+    run_cmd(["ffmpeg", "-y", "-v", "error", "-i", str(demo), "-c", "copy", "-movflags", "+faststart", str(full)])
     data = full.read_bytes()
     out.write_bytes(data[: data.index(b"mdat") + 8 + int(keep * len(data))])
     return out
@@ -55,33 +54,33 @@ def test_fingerprint_sees_changes_anywhere_in_medium_file(tmp_path):
 
 
 # ---------------------------------------------------------------- video hỏng
-def test_intact_video_has_no_warning():
-    assert analyze(DEMO).warning is None
+def test_intact_video_has_no_warning(demo_video):
+    assert analyze(demo_video).warning is None
 
 
-def test_truncated_video_is_reported(tmp_path):
-    path = truncated_copy(tmp_path / "cut.mp4", keep=1 / 3)
+def test_truncated_video_is_reported(demo_video, tmp_path):
+    path = truncated_copy(demo_video, tmp_path / "cut.mp4", keep=1 / 3)
     assert "chỉ đọc được" in analyze(path).warning
     assert "chỉ đọc được" in analyze(path).warning          # vẫn còn khi đọc lại từ cache
 
 
-@pytest.mark.parametrize("mode", ["peaks", "knapsack"])
-def test_highlights_stay_in_readable_part(tmp_path, mode):
-    analysis = analyze(truncated_copy(tmp_path / "cut.mp4", keep=1 / 3))
+@pytest.mark.parametrize("mode", ["budget", "peaks", "knapsack"])
+def test_highlights_stay_in_readable_part(demo_video, tmp_path, mode):
+    analysis = analyze(truncated_copy(demo_video, tmp_path / "cut.mp4", keep=1 / 3))
     rising = np.linspace(0.0, 1.0, analysis.n_steps)        # điểm cao nhất nằm ở phần không có hình
-    _, segments = select_highlights(analysis, HighlightParams(mode=mode, min_score=0.0), rising)
+    _, segments = select_highlights(analysis, HighlightParams(mode=mode), rising)
     assert segments
     assert max(s.end for s in segments) <= analysis.video["decoded_s"] < 25.0
 
 
-def test_cli_prints_truncation_warning(tmp_path, capsys):
-    path = truncated_copy(tmp_path / "cut.mp4", keep=1 / 3)
-    main([str(path), "--preset", "event", "--out", str(tmp_path / "out.mp4")])
+def test_cli_prints_truncation_warning(demo_video, tmp_path, capsys):
+    path = truncated_copy(demo_video, tmp_path / "cut.mp4", keep=1 / 3)
+    main([str(path), "--out", str(tmp_path / "out.mp4")])
     assert "chỉ đọc được" in capsys.readouterr().out
 
 
-def test_video_without_decodable_frames_fails_clearly(tmp_path):
-    path = truncated_copy(tmp_path / "head.mp4", keep=0)
+def test_video_without_decodable_frames_fails_clearly(demo_video, tmp_path):
+    path = truncated_copy(demo_video, tmp_path / "head.mp4", keep=0)
     with pytest.raises(RuntimeError, match="Không giải mã được khung hình"):
         analyze(path)
 
@@ -116,7 +115,7 @@ def test_uploads_with_same_name_and_size_stay_separate(tmp_path, clips):
 def test_sidebar_choice_overrides_video_link(tmp_path, clips):
     app = start_app(tmp_path, clips, link="sample_data/b.mp4")
     assert duration_shown(app) == "00:12.0"
-    app.sidebar.slider[0].set_value(0.5).run()
+    next(s for s in app.sidebar.slider if "Giữ lại" in s.label).set_value(10).run()
     assert duration_shown(app) == "00:12.0"                 # đổi tham số không làm mất video đang mở
     next(r for r in app.sidebar.radio if r.label == "Nguồn video").set_value("Có sẵn trong máy").run()
     next(s for s in app.sidebar.selectbox if s.label == "Video").select_index(0).run()
@@ -124,20 +123,20 @@ def test_sidebar_choice_overrides_video_link(tmp_path, clips):
     assert duration_shown(app) == "00:08.0"
 
 
-def test_app_warns_about_truncated_video(tmp_path):
-    truncated_copy(tmp_path / "cut.mp4", keep=1 / 3)
+def test_app_warns_about_truncated_video(demo_video, tmp_path):
+    truncated_copy(demo_video, tmp_path / "cut.mp4", keep=1 / 3)
     app = start_app(tmp_path, [tmp_path / "cut.mp4"], link="sample_data/cut.mp4")
     assert not app.exception
     assert any("chỉ đọc được" in w.value for w in app.warning)
 
 
 @pytest.mark.parametrize("kind", ["not_a_video", "no_frames"])
-def test_app_shows_error_for_unreadable_video(tmp_path, kind):
+def test_app_shows_error_for_unreadable_video(demo_video, tmp_path, kind):
     path = tmp_path / "bad.mp4"
     if kind == "not_a_video":
         path.write_bytes(b"not a video" * 100)
     else:
-        truncated_copy(path, keep=0)
+        truncated_copy(demo_video, path, keep=0)
     app = start_app(tmp_path, [path], link="sample_data/bad.mp4")
     assert not app.exception
     assert any("Không đọc được video" in e.value for e in app.error)

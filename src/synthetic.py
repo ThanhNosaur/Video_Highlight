@@ -21,7 +21,7 @@ from scipy.signal import butter, sosfilt
 from .utils import run_cmd, setup_console
 
 DEMO_DURATION = 60.0
-DEMO_HIGHLIGHTS = [(15.0, 21.0), (40.0, 46.0)]      # phải khớp sample_data/ground_truth.json
+DEMO_HIGHLIGHTS = [(15.0, 21.0), (40.0, 46.0)]      # ghi vào ground_truth.json cạnh video khi chạy lệnh dưới
 
 
 def _texture(h, w, seed, base_color):
@@ -101,9 +101,27 @@ def make_synthetic_video(
     return out_path
 
 
+def write_ground_truth(video_path: str | Path, highlights) -> Path:
+    """Thêm (hoặc thay) mốc highlight của `video_path` vào ground_truth.json cùng thư mục, giữ các video khác."""
+    import json
+    video_path = Path(video_path)
+    gt_path = video_path.with_name("ground_truth.json")
+    data = json.loads(gt_path.read_text(encoding="utf-8")) if gt_path.exists() else {
+        "_comment": "Mốc highlight do người gán nhãn, đơn vị giây. Thêm clip thật: \"ten_clip.mp4\": [[start, end], ...]"}
+    data[video_path.name] = [list(map(float, iv)) for iv in highlights]
+    gt_path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return gt_path
+
+
+def make_demo(out_path: str | Path = "sample_data/synthetic_demo.mp4") -> Path:
+    """Video mẫu 60 s của dự án kèm ground_truth.json (dùng cho evaluate_custom.py và test)."""
+    p = make_synthetic_video(out_path, duration=DEMO_DURATION, highlights=DEMO_HIGHLIGHTS)
+    write_ground_truth(p, DEMO_HIGHLIGHTS)
+    return p
+
+
 if __name__ == "__main__":
     import sys
     setup_console()
-    p = make_synthetic_video(sys.argv[1] if len(sys.argv) > 1 else "sample_data/synthetic_demo.mp4",
-                             duration=DEMO_DURATION, highlights=DEMO_HIGHLIGHTS)
-    print("Đã tạo:", p)
+    p = make_demo(sys.argv[1] if len(sys.argv) > 1 else "sample_data/synthetic_demo.mp4")
+    print("Đã tạo:", p, "và", p.with_name("ground_truth.json"))

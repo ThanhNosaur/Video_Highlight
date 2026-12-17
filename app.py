@@ -1,5 +1,6 @@
 """Web Demo – Tự động tạo video Highlight đa phương thức (CS232 – UIT).
 
+Chọn đoạn đúng như benchmark Olympic Highlights; video có nhãn được chấm điểm ngay trên trang.
 Chạy:  streamlit run app.py
 """
 from __future__ import annotations
@@ -21,17 +22,22 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from src.audio_analyzer import load_audio, mel_spectrogram_db  # noqa: E402
-from src.fusion_cutter import cut_and_concat  # noqa: E402
+from src.evaluate import SPORT_VI, TEST_COMPETITION, load_olympic, match_events, sports_scores  # noqa: E402
+from src.fusion_cutter import DEFAULT_CUT, cut_and_concat  # noqa: E402
 from src.learned_fusion import build_features, load_model, predict_score  # noqa: E402
-from src.pipeline import (PRESETS, HighlightParams, analyze, file_fingerprint, fused_score,  # noqa: E402
-                          preset_params, select_highlights)
+from src.pipeline import HighlightParams, analyze, file_fingerprint, fused_score, select_highlights  # noqa: E402
 from src.utils import fmt_time, probe_video, smooth  # noqa: E402
 from src.video_analyzer import extract_keyframe  # noqa: E402
 
-C_AUDIO, C_VIDEO, C_FUSION, C_SEL = "#257de0", "#f47230", "#00b894", "rgba(0,184,148,0.16)"
+C_AUDIO, C_VIDEO, C_FUSION, C_SEL, C_GT = "#257de0", "#f47230", "#00b894", "rgba(0,184,148,0.22)", "rgba(120,120,120,0.18)"
+C_HIT, C_MISS, C_EXTRA = "#00a67e", "#f0a202", "#d64545"     # so với nhãn: trúng / bỏ sót / thừa
 UPLOAD_DIR = ROOT / ".cache" / "uploads"
 OUT_DIR = ROOT / "outputs"
+OLYMPIC_DIR = ROOT / "data" / "olympic_highlights"
 VIDEO_EXT = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
+SRC_OLYMPIC, SRC_UPLOAD, SRC_LOCAL = "Bộ Olympic Highlights", "Tải lên", "Có sẵn trong máy"
+AI, VIDEO_ONLY, AUDIO_ONLY = "Mô hình AI (GBM)", "Chỉ hình ảnh", "Chỉ âm thanh"
+N_RANDOM = 10            # baseline ngẫu nhiên: trung bình 10 seed, như benchmark
 
 st.set_page_config(page_title="CS232 · Video Highlight AI", page_icon="🎬", layout="wide")
 
@@ -40,11 +46,25 @@ st.set_page_config(page_title="CS232 · Video Highlight AI", page_icon="🎬", l
 # Helpers
 # --------------------------------------------------------------------------- #
 def list_local_videos() -> list[Path]:
+    """Video trong sample_data/ và data/ (trừ bộ Olympic, đã có mục riêng)."""
     found = []
     for base in (ROOT / "sample_data", ROOT / "data"):
         if base.exists():
-            found += [p for p in base.rglob("*") if p.suffix.lower() in VIDEO_EXT]
+            found += [p for p in base.rglob("*") if p.suffix.lower() in VIDEO_EXT and OLYMPIC_DIR not in p.parents]
     return sorted(found, key=lambda p: (p.parent.name, p.name))
+
+
+@st.cache_resource(show_spinner=False)
+def olympic_videos(root: str) -> dict:
+    """{đường dẫn video: SportVideo} của các video Olympic đã tải; rỗng nếu chưa chuẩn bị dữ liệu."""
+    if not (Path(root) / "videos.csv").exists():
+        return {}
+    return {str(v.path.resolve()): v for v in load_olympic(root) if v.path.exists()}
+
+
+def olympic_label(v) -> str:
+    tag = " · TEST" if v.competition == TEST_COMPETITION else ""
+    return f"{SPORT_VI.get(v.sport, v.sport)} · {v.video_id} · {v.competition}{tag}"
 
 
 def save_upload(up) -> Path:
@@ -100,16 +120,35 @@ def run_analysis(path: str):
     return analysis
 
 
+def method_score(method: str, analysis, params: HighlightParams) -> np.ndarray:
+    """Điểm S(t) theo 1 cách chấm: mô hình AI hoặc heuristic một nhánh (w_audio = 0 / 1)."""
+    if method == AI:
+        X = build_features(analysis.audio, analysis.video, analysis.hop_s)
+        return predict_score(model_bundle["model"], X, analysis.hop_s, params.sigma_s)
+    w_a = 1.0 if method == AUDIO_ONLY and analysis.audio.get("has_audio", True) else 0.0
+    return fused_score(analysis, HighlightParams(w_audio=w_a, w_video=1 - w_a, sigma_s=params.sigma_s))
+
+
 # --------------------------------------------------------------------------- #
 # Sidebar
 # --------------------------------------------------------------------------- #
 st.sidebar.title("🎬 Video Highlight AI")
 st.sidebar.caption("CS232 – Tính toán Đa phương tiện · UIT")
 
-src_mode = st.sidebar.radio("Nguồn video", ["Tải lên", "Có sẵn trong máy"], horizontal=True,
-                            on_change=drop_video_link)
+olympic = olympic_videos(str(OLYMPIC_DIR))
+sources = ([SRC_OLYMPIC] if olympic else []) + [SRC_UPLOAD, SRC_LOCAL]
+src_mode = st.sidebar.radio("Nguồn video", sources, on_change=drop_video_link)
 video_path: str | None = None
-if src_mode == "Tải lên":
+if src_mode == SRC_OLYMPIC:
+    keys = sorted(olympic, key=lambda k: (olympic[k].competition != TEST_COMPETITION, olympic[k].sport,
+                                          olympic[k].video_id))
+    linked = str((ROOT / st.query_params.get("video", "")).resolve())
+    if linked in keys:      # mở từ link -> chọn sẵn đúng video; chọn tay sẽ bỏ link nên không bị ghi đè lại
+        st.session_state["olympic_video"] = linked
+    video_path = st.sidebar.selectbox("Video", keys, key="olympic_video",      # key cố định: lựa chọn không bị mất
+                                      format_func=lambda k: olympic_label(olympic[k]), on_change=drop_video_link)
+    st.sidebar.caption(f"TEST = giải {TEST_COMPETITION}, không dùng khi huấn luyện mô hình.")
+elif src_mode == SRC_UPLOAD:
     up = st.sidebar.file_uploader("Chọn video (.mp4, .mkv, .mov…)", type=[e[1:] for e in VIDEO_EXT],
                                   on_change=drop_video_link)
     if up is not None:
@@ -134,49 +173,46 @@ if qp_video:
         st.sidebar.caption(f"Đang mở từ link: `{qp_video}`")
 
 st.sidebar.divider()
-preset_key = st.sidebar.selectbox("Preset", list(PRESETS), format_func=lambda k: PRESETS[k]["label"], index=0)
-base = preset_params(preset_key)
-st.sidebar.caption(PRESETS[preset_key].get("note", ""))
-
 model_bundle = get_model()
-scorer_opts = ["Late fusion (trọng số tay)"] + (["AI Learned Fusion (huấn luyện trên TVSum)"] if model_bundle else [])
-scorer = st.sidebar.radio("Cách chấm điểm S(t)", scorer_opts)
-use_learned = scorer.startswith("AI")
+methods = ([AI] if model_bundle else []) + [VIDEO_ONLY, AUDIO_ONLY]
+method = st.sidebar.radio("Cách chấm điểm S(t)", methods,
+                          help="Mô hình AI học từ 16 video Olympic; hai heuristic dùng một nhánh tín hiệu.")
+meta = (model_bundle or {}).get("meta", {})
+if method == AI and "cv_ap" in meta:
+    st.sidebar.caption(f"GBM huấn luyện trên {meta.get('trained_on', 'Olympic Highlights')}. "
+                       f"CV AP = {meta['cv_ap']:.3f} · Test AP = {meta.get('test_ap', 0):.3f}")
 
-key = f"_{preset_key}"   # đổi preset -> thanh trượt nhận giá trị mặc định mới
-if not use_learned:
-    w_audio = st.sidebar.slider("Trọng số Âm thanh w_a", 0.0, 1.0, float(base.w_audio), 0.05, key="wa" + key,
-                                help="w_video = 1 − w_a")
-else:
-    w_audio = base.w_audio
-    meta = model_bundle["meta"]
-    st.sidebar.caption(f"Mô hình GBM · CV Kendall τ = {meta.get('cv_kendall', 0):.3f} ± {meta.get('cv_kendall_std', 0):.3f} · "
-                       f"F1 = {meta.get('cv_f1', 0):.3f}")
-mode = st.sidebar.radio("Chiến lược chọn đoạn", ["Theo đỉnh (pha bóng)", "Knapsack theo shot"], horizontal=False)
-if mode.startswith("Theo đỉnh"):
-    target = st.sidebar.slider("Thời lượng highlight mục tiêu (s)", 10, 300, int(base.target_duration), 5, key="tg" + key)
-    c1, c2 = st.sidebar.columns(2)
-    pre_pad = c1.number_input("Lùi trước đỉnh (s)", 0.0, 30.0, float(base.pre_pad), 0.5, key="pre" + key)
-    post_pad = c2.number_input("Kéo sau đỉnh (s)", 0.0, 30.0, float(base.post_pad), 0.5, key="post" + key)
-    min_dist = st.sidebar.slider("Khoảng cách tối thiểu giữa 2 pha (s)", 2, 60, int(base.min_peak_distance_s), 1,
-                                 key="md" + key)
-    min_score = st.sidebar.slider("Ngưỡng điểm tối thiểu", 0.0, 1.0, float(base.min_score), 0.05, key="ms" + key)
-    budget = 0.15
-else:
-    budget = st.sidebar.slider("Tỷ lệ thời lượng giữ lại", 0.05, 0.5, 0.15, 0.01)
-    target, pre_pad, post_pad, min_dist, min_score = base.target_duration, 0, 0, 1, 0
-sigma = st.sidebar.slider("Làm mượt Gaussian σ (s)", 0.0, 5.0, float(base.sigma_s), 0.5)
+keep_pct = st.sidebar.slider("Giữ lại (% thời lượng)", 5, 50, 25, 1,
+                             help="Bộ Olympic Highlights: lượt thi chiếm khoảng 25% thời lượng video.")
+best_cut = meta.get("cut", DEFAULT_CUT)      # cách cắt benchmark chọn bằng CV (lưu trong mô hình)
+with st.sidebar.expander("Nâng cao"):
+    if best_cut["mode"] == "peaks":
+        st.caption("Cắt theo đỉnh: lấy các đỉnh S(t) cao nhất, mỗi đỉnh một đoạn dài cố định.")
+        cut_args = dict(
+            pre_pad=st.slider("Lấy trước đỉnh (s)", 0.0, 15.0, float(best_cut["pre_s"]), 0.5),
+            post_pad=st.slider("Lấy sau đỉnh (s)", 0.0, 15.0, float(best_cut["post_s"]), 0.5),
+            min_peak_distance_s=st.slider("Hai đỉnh cách nhau tối thiểu (s)", 1.0, 30.0, float(best_cut["min_dist_s"]), 0.5))
+    else:
+        st.caption("Cắt theo ngưỡng: lấy các thời điểm điểm cao nhất rồi ghép thành đoạn.")
+        cut_args = dict(
+            merge_gap_s=st.slider("Nối đoạn cách nhau dưới (s)", 0.0, 10.0, float(best_cut["merge_gap_s"]), 0.5),
+            min_len_s=st.slider("Độ dài đoạn tối thiểu (s)", 0.0, 10.0, float(best_cut["min_len_s"]), 0.5))
+    sigma = st.slider("Làm mượt σ (s)", 0.0, 5.0, 1.5, 0.5)
+params = HighlightParams(sigma_s=sigma, keep_ratio=keep_pct / 100, mode=best_cut["mode"], **cut_args)
+cut = params.cut_spec()
 
-params = HighlightParams(w_audio=w_audio, w_video=1 - w_audio, sigma_s=sigma, target_duration=target,
-                         pre_pad=pre_pad, post_pad=post_pad, min_peak_distance_s=min_dist, min_score=min_score,
-                         mode="peaks" if mode.startswith("Theo đỉnh") else "knapsack", budget_ratio=budget)
+
+def describe_cut(c: dict) -> str:
+    if c["mode"] == "peaks":
+        return f"mỗi đỉnh lấy {c['pre_s']:g} s trước, {c['post_s']:g} s sau, hai đỉnh cách nhau ≥ {c['min_dist_s']:g} s"
+    return f"nối đoạn cách nhau < {c['merge_gap_s']:g} s, bỏ đoạn < {c['min_len_s']:g} s"
 
 # --------------------------------------------------------------------------- #
 # Main
 # --------------------------------------------------------------------------- #
 st.title("Tự động tạo Video Highlight bằng Âm thanh + Hình ảnh")
 st.caption("Nhánh Âm thanh: RMS · Spectral Flux · Tần số cao (STFT)  ⟶  "
-           "Nhánh Video: Optical Flow · HSV Histogram Shot Detection  ⟶  Fusion S(t)  ⟶  FFmpeg")
+           "Nhánh Video: Optical Flow · HSV Histogram Shot Detection  ⟶  S(t)  ⟶  FFmpeg")
 
 if not video_path:
     st.info("⬅️ Chọn hoặc tải lên một video ở thanh bên để bắt đầu.")
@@ -187,6 +223,9 @@ try:
 except (RuntimeError, ValueError) as e:
     st.error(f"Không đọc được video: {e}")
     st.stop()
+labelled = olympic.get(str(Path(video_path).resolve()))      # SportVideo nếu video có nhãn
+if labelled is not None:
+    st.caption(f"**{olympic_label(labelled)}** · nhãn: {len(labelled.highlights_s())} lượt thi")
 m = st.columns(5)
 m[0].metric("Thời lượng", fmt_time(info["duration"]))
 m[1].metric("Độ phân giải", f"{info['width']}×{info['height']}")
@@ -208,59 +247,125 @@ except RuntimeError as e:
 if analysis.warning:
     st.warning(analysis.warning)
 if not analysis.audio.get("has_audio", True):
-    st.warning("Video không có âm thanh → chỉ dùng nhánh Hình ảnh.")
+    st.warning("Video không có âm thanh → nhánh Âm thanh bị bỏ qua, chỉ dùng hình ảnh.")
 
 # ---- Điểm số & chọn đoạn (nhanh, chạy lại mỗi khi đổi thanh trượt) ----
 n, hop = analysis.n_steps, analysis.hop_s
 t = (np.arange(n) + 0.5) * hop
-if use_learned:
-    X = build_features(analysis.audio, analysis.video, hop)
-    score = predict_score(model_bundle["model"], X, hop, sigma)
-else:
-    score = fused_score(analysis, params)
+score = method_score(method, analysis, params)
 _, segments = select_highlights(analysis, params, score)
 segments = sorted(segments, key=lambda s: s.start)
 render_key = (fp, tuple((float(s.start), float(s.end)) for s in segments))   # video + các đoạn đang chọn
 total = sum(s.duration for s in segments)
+budget_s = params.budget_s(min(analysis.duration, analysis.video.get("decoded_s", analysis.duration)))
 
-k = st.columns(4)
-k[0].metric("Số pha highlight", len(segments))
+k = st.columns(6 if labelled is not None else 3)
+k[0].metric("Số đoạn highlight", len(segments))
 k[1].metric("Tổng thời lượng", fmt_time(total))
 k[2].metric("Tỷ lệ nén thời gian", f"×{analysis.duration / total:.1f}" if total else "—")
-k[3].metric("Số lần chuyển cảnh", int(np.sum(analysis.video["cuts"])))
+if labelled is not None:
+    res = sports_scores(score, labelled, hop, budget_s, cut)
+    k[3].metric("F1 theo frame", f"{res['f1']:.3f}", help="Bỏ các frame Uncertainty quanh mỗi lượt thi.")
+    k[4].metric("F1 theo lượt thi", f"{res['ev_f1']:.3f}",
+                help=f"Đoạn khớp 1–1 với lượt thi khi IoU ≥ 0.3 · P = {res['ev_precision']:.2f}, R = {res['ev_recall']:.2f}")
+    k[5].metric("AP", f"{res['ap']:.3f}", help="Average Precision theo frame: chất lượng thứ tự điểm S(t).")
 
 if not segments:
-    st.info("Không tìm thấy đoạn highlight nào đạt điều kiện. Thử giảm ngưỡng điểm hoặc tăng thời lượng giữ lại.")
+    st.info("Không tìm thấy đoạn highlight nào đạt điều kiện. Thử tăng tỷ lệ giữ lại hoặc giảm độ dài đoạn tối thiểu.")
 
-tab1, tab2, tab3, tab4 = st.tabs(["📈 Biểu đồ độ gay cấn", "🎬 Highlight", "🔬 Đặc trưng chi tiết", "ℹ️ Cách hoạt động"])
+gt_events = labelled.highlights_s() if labelled is not None else []
+pairs = match_events([(sg.start, sg.end) for sg in segments], gt_events) if labelled is not None else {}
+gt_hit = {j: (i, iou) for i, (j, iou) in pairs.items()}           # lượt thi -> (đoạn khớp, IoU)
 
-# ---------------------------------------------------------------- tab 1
-with tab1:
-    fig = go.Figure()
+lanes = labelled is not None
+fig = make_subplots(rows=2 if lanes else 1, cols=1, shared_xaxes=True, vertical_spacing=0.06,
+                    row_heights=[0.72, 0.28] if lanes else None)
+for a, b in gt_events:
+    fig.add_vrect(x0=a, x1=b, fillcolor=C_GT, line_width=0, layer="below", row=1, col=1)
+if not lanes:
     for sg in segments:
         fig.add_vrect(x0=sg.start, x1=sg.end, fillcolor=C_SEL, line_width=0, layer="below")
-    sig_steps = max(sigma, 0.5) / hop     # vẽ 2 nhánh đã làm mượt cùng σ để dễ so với S(t)
-    if analysis.audio.get("has_audio", True):
-        fig.add_trace(go.Scatter(x=t, y=smooth(analysis.audio["audio_score"][:n], sig_steps), name="S_audio (âm thanh)",
-                                 line=dict(color=C_AUDIO, width=1.4), opacity=0.8, hovertemplate="%{y:.2f}"))
-    fig.add_trace(go.Scatter(x=t, y=smooth(analysis.video["visual_score"][:n], sig_steps), name="S_visual (hình ảnh)",
-                             line=dict(color=C_VIDEO, width=1.4), opacity=0.8, hovertemplate="%{y:.2f}"))
-    fig.add_trace(go.Scatter(x=t, y=score, name="S(t) hợp nhất", line=dict(color=C_FUSION, width=2.5),
-                             hovertemplate="%{y:.2f}"))
-    for sg in segments:
-        fig.add_annotation(x=sg.peak_time, y=sg.peak_score, text=f"#{sg.rank}", showarrow=False, yshift=10,
-                           font=dict(size=11, color="#333"))
-    fig.update_layout(height=420, hovermode="x unified", margin=dict(l=10, r=10, t=30, b=10),
-                      legend=dict(orientation="h", y=1.08, x=0), xaxis_title="Thời gian (s)",
-                      yaxis_title="Điểm (0–1)", yaxis_range=[0, 1.08], plot_bgcolor="white")
-    fig.update_xaxes(showgrid=True, gridcolor="#eee")
-    fig.update_yaxes(showgrid=True, gridcolor="#eee")
-    st.plotly_chart(fig, width="stretch")
-    st.caption("Vùng tô xanh = đoạn được chọn vào highlight. Số #k = thứ hạng theo điểm đỉnh. "
-               "S_audio/S_visual được làm mượt cùng σ để dễ so sánh; xem tín hiệu thô ở tab Đặc trưng chi tiết.")
+sig_steps = max(sigma, 0.5) / hop     # vẽ 2 nhánh đã làm mượt cùng σ để dễ so với S(t)
+if analysis.audio.get("has_audio", True):
+    fig.add_trace(go.Scatter(x=t, y=smooth(analysis.audio["audio_score"][:n], sig_steps), name="S_audio (âm thanh)",
+                             line=dict(color=C_AUDIO, width=1), opacity=0.5, visible="legendonly",
+                             hovertemplate="%{y:.2f}"), row=1, col=1)
+fig.add_trace(go.Scatter(x=t, y=smooth(analysis.video["visual_score"][:n], sig_steps), name="S_visual (hình ảnh)",
+                         line=dict(color=C_VIDEO, width=1), opacity=0.5, visible="legendonly", hovertemplate="%{y:.2f}"),
+              row=1, col=1)
+fig.add_trace(go.Scatter(x=t, y=score, name=f"S(t) · {method}", line=dict(color=C_FUSION, width=2),
+                         hovertemplate="%{y:.2f}"), row=1, col=1)
+if lanes:      # 2 làn: nhãn (trúng / bỏ sót) và đoạn chọn (đúng / thừa)
+    def lane(items, row_name, color, name):
+        if items:
+            fig.add_trace(go.Bar(y=[row_name] * len(items), base=[a for a, _ in items], x=[b - a for a, b in items],
+                                 orientation="h", marker_color=color, name=name, width=0.7,
+                                 customdata=[[fmt_time(a), fmt_time(b)] for a, b in items],
+                                 hovertemplate="%{customdata[0]}–%{customdata[1]}<extra>" + name + "</extra>"),
+                          row=2, col=1)
+    seg_iv = [(sg.start, sg.end) for sg in segments]
+    lane([g for j, g in enumerate(gt_events) if j in gt_hit], "Nhãn", C_HIT, "Lượt thi được chọn trúng")
+    lane([g for j, g in enumerate(gt_events) if j not in gt_hit], "Nhãn", C_MISS, "Lượt thi bị bỏ sót")
+    lane([iv for i, iv in enumerate(seg_iv) if i in pairs], "Đoạn chọn", C_HIT, "Đoạn chọn đúng")
+    lane([iv for i, iv in enumerate(seg_iv) if i not in pairs], "Đoạn chọn", C_EXTRA, "Đoạn chọn thừa")
+    fig.update_layout(barmode="overlay")
+    fig.update_yaxes(categoryorder="array", categoryarray=["Đoạn chọn", "Nhãn"], showgrid=False, row=2, col=1)
+fig.update_layout(height=470 if lanes else 380, hovermode="x unified" if not lanes else "closest",
+                  margin=dict(l=10, r=10, t=30, b=10), legend=dict(orientation="h", y=1.12, x=0),
+                  plot_bgcolor="white")
+fig.update_yaxes(title_text="Điểm (0–1)", range=[0, 1.05], showgrid=True, gridcolor="#eee", row=1, col=1)
+fig.update_xaxes(showgrid=True, gridcolor="#eee")
+fig.update_xaxes(title_text="Thời gian (s)", rangeslider=dict(visible=analysis.duration > 300, thickness=0.06),
+                 row=2 if lanes else 1, col=1)
+st.plotly_chart(fig, width="stretch")
+st.caption(("Kéo thanh dưới biểu đồ để phóng to một khoảng thời gian. " if analysis.duration > 300 else "")
+           + ("Nền xám = lượt thi thật. Làn dưới: xanh = trúng, cam = lượt thi bị bỏ sót, đỏ = đoạn chọn thừa "
+              "(khớp 1–1, IoU ≥ 0.3). " if lanes else "Nền xanh = đoạn được chọn. ")
+           + "Bấm chú giải để hiện S_audio / S_visual.")
 
-# ---------------------------------------------------------------- tab 2
-with tab2:
+tab_names = (["🎯 So với nhãn"] if labelled is not None else []) + ["🎬 Highlight", "🔬 Đặc trưng chi tiết"] \
+    + (["⚖️ So sánh phương pháp"] if labelled is not None else []) + ["ℹ️ Cách hoạt động"]
+tabs = dict(zip(tab_names, st.tabs(tab_names)))
+
+# ---------------------------------------------------------------- so với nhãn
+if labelled is not None:
+    with tabs["🎯 So với nhãn"]:
+        n_extra = len(segments) - len(pairs)
+        c = st.columns(3)
+        c[0].metric("Lượt thi được chọn trúng", f"{len(gt_hit)}/{len(gt_events)}")
+        c[1].metric("Lượt thi bị bỏ sót", len(gt_events) - len(gt_hit))
+        c[2].metric("Đoạn chọn thừa", n_extra, help="Đoạn không khớp lượt thi nào (IoU < 0.3).")
+        gt_rows = []
+        for j, (a, b) in enumerate(gt_events):
+            i, iou = gt_hit.get(j, (None, 0.0))
+            sg = segments[i] if i is not None else None
+            gt_rows.append({"Lượt": j + 1, "Bắt đầu": fmt_time(a), "Kết thúc": fmt_time(b),
+                            "Đoạn chọn khớp": f"{fmt_time(sg.start)}–{fmt_time(sg.end)}" if sg else "—",
+                            "IoU": round(iou, 2) if sg else None, "Kết quả": "✅ Trúng" if sg else "❌ Bỏ sót"})
+        st.dataframe(pd.DataFrame(gt_rows), hide_index=True, width="stretch", height=280)
+        extra = [sg for i, sg in enumerate(segments) if i not in pairs]
+        if extra:
+            with st.expander(f"Các đoạn chọn thừa ({len(extra)})"):
+                st.dataframe(pd.DataFrame([{"Bắt đầu": fmt_time(sg.start), "Kết thúc": fmt_time(sg.end),
+                                            "Thời lượng (s)": round(sg.duration, 1),
+                                            "Điểm đỉnh": round(sg.peak_score, 3)} for sg in extra]),
+                             hide_index=True, width="stretch")
+        st.markdown("**Xem lại một lượt thi** – so nhãn với đoạn mô hình chọn:")
+        j = st.selectbox("Lượt thi", range(len(gt_events)), format_func=lambda j: (
+            f"Lượt {j + 1} · {fmt_time(gt_events[j][0])}–{fmt_time(gt_events[j][1])} · "
+            + ("trúng" if j in gt_hit else "bỏ sót")))
+        v1, v2 = st.columns(2)
+        v1.caption(f"Nhãn: {fmt_time(gt_events[j][0])}–{fmt_time(gt_events[j][1])}")
+        v1.video(video_path, start_time=int(gt_events[j][0]))
+        if j in gt_hit:
+            sg = segments[gt_hit[j][0]]
+            v2.caption(f"Đoạn chọn: {fmt_time(sg.start)}–{fmt_time(sg.end)} · IoU {gt_hit[j][1]:.2f}")
+            v2.video(video_path, start_time=int(sg.start))
+        else:
+            v2.info("Mô hình không chọn đoạn nào khớp lượt thi này.")
+
+# ---------------------------------------------------------------- highlight
+with tabs["🎬 Highlight"]:
     df = pd.DataFrame([{
         "Hạng": s.rank, "Bắt đầu": fmt_time(s.start), "Kết thúc": fmt_time(s.end),
         "Thời lượng (s)": round(s.duration, 1), "Đỉnh lúc": fmt_time(s.peak_time),
@@ -268,7 +373,7 @@ with tab2:
     } for s in segments])
     st.dataframe(df, hide_index=True, width="stretch")
 
-    st.subheader("Keyframe đại diện (frame giữa mỗi pha)")
+    st.subheader("Keyframe đại diện (frame giữa mỗi đoạn)")
     kf_dir = ROOT / ".cache" / "keyframes" / fp
     kf_dir.mkdir(parents=True, exist_ok=True)
     cols = st.columns(4)
@@ -302,8 +407,8 @@ with tab2:
         with open(out, "rb") as f:
             st.download_button("⬇️ Tải highlight .mp4", f, file_name=Path(out).name, mime="video/mp4")
 
-# ---------------------------------------------------------------- tab 3
-with tab3:
+# ---------------------------------------------------------------- đặc trưng
+with tabs["🔬 Đặc trưng chi tiết"]:
     a, v = analysis.audio, analysis.video
     rows = [("Âm lượng RMS (dB)", a["loudness_db"], C_AUDIO), ("Spectral Flux", a["flux"], C_AUDIO),
             ("Năng lượng 1.5–4 kHz", a["hf_energy"], C_AUDIO), ("Chuyển động vật thể (Optical Flow)", v["object_motion"], C_VIDEO),
@@ -318,7 +423,7 @@ with tab3:
     fig2.update_layout(height=760, margin=dict(l=10, r=10, t=30, b=10), plot_bgcolor="white", hovermode="x unified")
     fig2.update_annotations(font_size=11, x=0, xanchor="left")
     st.plotly_chart(fig2, width="stretch")
-    st.caption("Đường chấm ở hàng cuối = mốc cắt cảnh (Shot Boundary) phát hiện được.")
+    st.caption(f"Đường chấm ở hàng cuối = mốc cắt cảnh (Shot Boundary) phát hiện được: {len(v['cut_times'])} lần.")
 
     if a.get("has_audio", True):
         mel = get_mel(video_path, fp)
@@ -333,24 +438,42 @@ with tab3:
             fig3.update_yaxes(nticks=8)
             st.plotly_chart(fig3, width="stretch")
 
-    if use_learned:
-        imp = model_bundle["meta"]
-        st.caption(f"Mô hình: {imp.get('trained_on')} · đặc trưng: {len(imp.get('features', []))}")
+# ---------------------------------------------------------------- so sánh phương pháp
+if labelled is not None:
+    with tabs["⚖️ So sánh phương pháp"]:
+        rng = np.random.default_rng(0)
+        rand = [sports_scores(rng.random(n), labelled, hop, budget_s, cut) for _ in range(N_RANDOM)]
+        table = [{"Phương pháp": f"Ngẫu nhiên (TB {N_RANDOM} lần)",
+                  **{c: float(np.nanmean([r[c] for r in rand])) for c in ("f1", "ev_f1", "ap")}}]
+        for mth in methods:
+            r = sports_scores(method_score(mth, analysis, params), labelled, hop, budget_s, cut)
+            table.append({"Phương pháp": mth + (" ← đang dùng" if mth == method else ""),
+                          "f1": r["f1"], "ev_f1": r["ev_f1"], "ap": r["ap"]})
+        st.dataframe(pd.DataFrame(table).rename(columns={"f1": "F1 theo frame", "ev_f1": "F1 theo lượt thi",
+                                                         "ap": "AP"}).round(3),
+                     hide_index=True, width="stretch")
+        st.caption(f"Cùng ngân sách {keep_pct}% thời lượng ({fmt_time(budget_s)}). Metric giống benchmark: F1 theo frame "
+                   "bỏ dải Uncertainty; F1 theo lượt thi ghép 1–1 với IoU ≥ 0.3 "
+                   f"({describe_cut(cut)}); "
+                   "AP không phụ thuộc ngân sách.")
 
-# ---------------------------------------------------------------- tab 4
-with tab4:
+# ---------------------------------------------------------------- cách hoạt động
+with tabs["ℹ️ Cách hoạt động"]:
     st.markdown(r"""
-**Bài toán:** video dài (trận đấu, livestream, sự kiện) → video ngắn chỉ gồm các khoảnh khắc đáng xem
-(*Video Summarization*, slide [14]).
+**Bài toán:** video chung kết điền kinh dài 20–45 phút → video ngắn chỉ gồm các lượt thi
+(*Video Summarization*). Mô hình được đánh giá trên bộ **Olympic Highlights**: 16 video huấn luyện,
+4 video giải London 2017 làm test.
 
-| Bước | Kỹ thuật | Slide CS232 |
-|---|---|---|
-| 1. Tách audio | FFmpeg: giải mã → mono → **resample 16 kHz** | [6] Sampling |
-| 2. Đặc trưng âm thanh | **RMS → dB**, **STFT**, **Spectral Flux** trên Mel-spectrogram, tỷ lệ năng lượng **1.5–4 kHz** | [6] Biên độ, [8] Spectrogram/Mel |
-| 3. Lấy mẫu khung hình | FFmpeg `fps=2`, thu nhỏ 320 px | [12] Frame rate/độ phân giải, [13] Uniform Sampling |
-| 4. Đặc trưng hình ảnh | **Optical Flow Farneback** (tách chuyển động camera), **HSV Histogram Difference** + ECR → Shot Boundary, mật độ cắt cảnh | [13] SBD, [14] |
-| 5. Hợp nhất | $S(t)=G_\sigma * (w_a S_{audio} + w_v S_{visual})$ hoặc **mô hình AI học từ TVSum** | Mục tiêu 3 của môn |
-| 6. Chọn đoạn | Tìm đỉnh + mở biên, hoặc **Knapsack 15%** theo shot | [14] Video Summarization |
-| 7. Keyframe | Frame giữa mỗi pha | [13] Keyframe Selection |
-| 8. Xuất video | FFmpeg cắt chính xác + fade + **H.264/AAC** + concat | Nén video/âm thanh |
+| Bước | Kỹ thuật |
+|---|---|
+| 1. Tách audio | FFmpeg: giải mã → mono → **resample 16 kHz** |
+| 2. Đặc trưng âm thanh | **RMS → dB**, **STFT**, **Spectral Flux** trên Mel-spectrogram, tỷ lệ năng lượng **1.5–4 kHz** |
+| 3. Lấy mẫu khung hình | FFmpeg `fps=2`, thu nhỏ 320 px |
+| 4. Đặc trưng hình ảnh | **Optical Flow Farneback** (tách chuyển động camera), **HSV Histogram Difference** + ECR → Shot Boundary, mật độ cắt cảnh |
+| 5. Chấm điểm | **Mô hình AI (Gradient Boosting)** học từ nhãn 16 video Olympic, hoặc heuristic một nhánh $S(t)=G_\sigma * S_{visual}$ / $S_{audio}$ |
+| 6. Chọn đoạn | Lấy các đỉnh cao nhất của S(t), mỗi đỉnh một đoạn dài cố định, cho đủ **% thời lượng** (cách cắt và độ dài đoạn chọn bằng CV, giống benchmark) |
+| 7. Keyframe | Frame giữa mỗi đoạn |
+| 8. Xuất video | FFmpeg cắt chính xác + fade + **H.264/AAC** + concat |
+
+**Metric** (video có nhãn): F1 theo frame (bỏ dải Uncertainty), F1 theo lượt thi (IoU ≥ 0.3), AP theo frame.
 """)

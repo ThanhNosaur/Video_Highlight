@@ -12,31 +12,51 @@ laptop, không cần GPU.
 ```
 Video ──► FFmpeg ──┬─► Âm thanh 16 kHz ─► RMS(dB) · Spectral Flux · Năng lượng 1.5–4 kHz ─► S_audio(t) ─┐
                    │                                                                               ├─► Fusion S(t) ─► Chọn đoạn ─► FFmpeg cắt+ghép ─► highlight.mp4
-                   └─► Frame 2 fps ─────► Optical Flow · HSV Histogram (Shot Boundary) · ECR ─► S_visual(t) ┘        (đỉnh / knapsack)     + keyframe
+                   └─► Frame 2 fps ─────► Optical Flow · HSV Histogram (Shot Boundary) · ECR ─► S_visual(t) ┘        (top-k theo % + nối)   + keyframe
 ```
 
 <!-- RESULTS_START -->
-### Kết quả trên benchmark TVSum (50 video, 20 người chấm mỗi video, 5-fold CV × 20 lần chia fold)
+### Kết quả trên Olympic Highlights
 
-| Phương pháp | F1 (%) | Kendall τ | Spearman ρ |
-|---|---|---|---|
-| Ngẫu nhiên | 15.3 | −0.001 | −0.002 |
-| Chỉ âm thanh (heuristic) | 15.3 | 0.015 | 0.019 |
-| **Chỉ hình ảnh (heuristic)** | **21.0** | **0.090** | 0.119 |
-| Late fusion (w_a chọn bằng CV) | **21.0** ± 0.2 | 0.088 ± 0.001 | 0.117 ± 0.002 |
-| Learned GBM – chỉ hình | 17.8 ± 0.5 | 0.073 ± 0.006 | 0.097 ± 0.008 |
-| Learned GBM – Âm thanh + Hình | 18.7 ± 0.6 | 0.087 ± 0.006 | 0.116 ± 0.008 |
-| **Learned Ridge – chỉ hình** | 20.3 ± 0.6 | **0.090** ± 0.005 | **0.120** ± 0.006 |
-| Learned Ridge – Âm thanh + Hình | 19.6 ± 0.4 | 0.082 ± 0.006 | 0.109 ± 0.009 |
-| *Con người (leave-one-out)* | *25.5* | *0.177* | *0.207* |
+Tập test là 4 video của giải **World Championships London 2017**, mỗi môn một video (nhảy cao, ném lao, nhảy xa, nhảy
+sào). Cả giải được giữ ngoài tập huấn luyện để mô hình không quen trước cách quay của nhà đài này. 16 video còn lại
+dùng để huấn luyện; mọi lựa chọn (trọng số `w_a`, so sánh mô hình) làm bằng 4-fold CV lặp 20 lần trên 16 video đó.
+Tập test chỉ chấm một lần, với mô hình huấn luyện trên cả 16 video.
 
-± là độ lệch chuẩn giữa 20 lần chia fold (các phương pháp không huấn luyện thì không phụ thuộc cách chia).
+| Phương pháp | CV F1 frame | CV F1 lượt thi | CV AP | Test F1 frame | Test F1 lượt thi | Test AP |
+|---|---|---|---|---|---|---|
+| Ngẫu nhiên | 0.272 | 0.271 | 0.279 | 0.262 | 0.263 | 0.269 |
+| Chỉ âm thanh (heuristic) | 0.257 | 0.344 | 0.273 | 0.258 | 0.349 | 0.263 |
+| Chỉ hình ảnh (heuristic) | 0.387 | 0.431 | 0.382 | 0.372 | 0.438 | 0.373 |
+| Late fusion 0.5/0.5 | 0.348 | 0.418 | 0.342 | 0.352 | 0.464 | 0.359 |
+| Learned GBM – chỉ âm thanh | 0.332 ± 0.006 | 0.346 ± 0.016 | 0.337 ± 0.004 | 0.338 | 0.365 | 0.333 |
+| **Learned GBM – chỉ hình** | **0.552** ± 0.007 | **0.615** ± 0.016 | **0.598** ± 0.008 | **0.531** | 0.580 | **0.552** |
+| Learned Ridge – chỉ hình | 0.459 ± 0.005 | 0.409 ± 0.011 | 0.458 ± 0.006 | 0.401 | 0.433 | 0.449 |
+| Learned Ridge – Âm thanh + Hình | 0.458 ± 0.006 | 0.416 ± 0.011 | 0.457 ± 0.007 | 0.414 | 0.380 | 0.449 |
+| Learned GBM – Âm thanh + Hình | 0.548 ± 0.007 | 0.603 ± 0.015 | 0.593 ± 0.006 | 0.500 | **0.589** | 0.546 |
 
-- Hệ thống đạt khoảng một nửa mức đồng thuận giữa người với người, vượt xa ngẫu nhiên (p < 10⁻⁶).
-- Thêm âm thanh giúp GBM (τ **+19%**, Wilcoxon p = 0.028) nhưng làm Ridge giảm nhẹ. Chưa mô hình học nào vượt heuristic
-  hình ảnh.
-- Tốc độ khoảng **19–35× thời gian thực** với 1 tiến trình trên CPU.
-- Chi tiết: [docs/BAO_CAO.md](docs/BAO_CAO.md) mục 4 và [results/](results/).
+± là độ lệch chuẩn giữa 20 lần chia fold. Late fusion với `w_a` chọn bằng CV luôn chọn `w_a = 0`, tức trùng với
+"Chỉ hình ảnh".
+
+Cách cắt S(t) thành đoạn cũng chọn bằng CV trên 16 video huấn luyện (`results/olympic_cut_sweep.csv`), giữa hai họ:
+top-k (lấy các bước điểm cao nhất, nối khoảng hở, bỏ đoạn ngắn) và **cắt theo đỉnh** (lấy đỉnh cao nhất trước, mỗi
+đỉnh một cửa sổ cố định). Kết quả: **cắt theo đỉnh, lấy 7 s trước và 4 s sau đỉnh, hai đỉnh cách nhau ≥ 10 s**.
+Đỉnh của S(t) thường rơi vào cuối lượt thi (tiếp đất, hiện kết quả) nên cửa sổ lệch về trước để lấy cả đoạn chạy đà.
+
+- Cách cắt chỉ ảnh hưởng F1 theo lượt thi. F1 theo frame chấm mask top-k cùng ngân sách, AP chấm thứ tự điểm.
+- CV lồng (mỗi họ chọn tham số trên 3 fold, chấm fold còn lại; `results/olympic_cut_nested_cv.csv`): cắt theo đỉnh
+  0.586 so với top-k 0.523 F1 lượt thi (+0.063, Wilcoxon p = 0.006, thắng 12/16 video). Cột CV F1 lượt thi trong bảng
+  dùng cách cắt chọn trên chính 16 video đó nên hơi lạc quan; tập test không tham gia việc chọn.
+- Cửa sổ cố định dài cỡ một lượt thi nên đoạn ngẫu nhiên cũng hay trùng lượt thi: Ngẫu nhiên đạt 0.27 F1 lượt thi
+  (với top-k chỉ 0.002). So sánh vì vậy nên dựa trên khoảng cách tới Ngẫu nhiên, không dựa trên con số tuyệt đối.
+
+- Mô hình học (GBM) vượt rõ heuristic: CV AP 0.59 so với 0.38 (thắng 15/16 video, Wilcoxon p < 10⁻³). Trên tập test
+  khoảng cách giữ nguyên (AP 0.55 so với 0.37), GBM thắng heuristic ở cả 4 video.
+- Âm thanh gần như không giúp ích trên điền kinh: chỉ âm thanh ngang ngẫu nhiên (p ≈ 0.6), và thêm âm thanh vào GBM
+  không tăng điểm (CV AP −0.005, p = 0.67).
+- Điểm test thấp hơn CV một chút, trong phạm vi dao động giữa các video. Nhảy cao khó nhất (test AP 0.32), ném lao
+  dễ nhất (0.82). Tập test chỉ có 4 video nên dùng để xác nhận, còn so sánh thống kê dựa trên CV.
+- Chi tiết: [results/](results/) và biểu đồ trong `results/figures/`.
 <!-- RESULTS_END -->
 
 ## 1. Cài đặt
@@ -93,7 +113,7 @@ uv run streamlit run app.py
 (b) Dòng lệnh:
 
 ```bash
-uv run python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
+uv run python -m src.pipeline duong_dan_video.mp4 --ratio 0.25
 ```
 
 (c) Kiểm thử tự động:
@@ -102,67 +122,84 @@ uv run python -m src.pipeline duong_dan_video.mp4 --preset football --target 90
 uv run pytest tests -v
 ```
 
-(d) Tạo lại video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s):
+(d) Tạo video mẫu tổng hợp 60 s (có 2 pha gay cấn ở 15–21 s và 40–46 s). Thư mục `sample_data/` không có trên Git;
+lệnh này tạo video cùng `sample_data/ground_truth.json` (nhãn của video mẫu):
 
 ```bash
 uv run python -m src.synthetic sample_data/synthetic_demo.mp4
 ```
 
+Dòng lệnh mặc định cắt đoạn như benchmark: lấy các đỉnh S(t) cao nhất, mỗi đỉnh 7 s trước và 4 s sau, hai đỉnh
+cách nhau ≥ 10 s, tới khi đủ 25% thời lượng. `--target 90` thay tỷ lệ bằng tổng số giây; `--mode budget` cắt theo ngưỡng (top-k:
+không nối đoạn, bỏ đoạn < 4 s), `--mode knapsack` chọn theo shot.
+
 **Web Demo** gồm các phần sau:
-- Thanh bên: tải video, chọn preset (⚽ Bóng đá / 🎮 Esports / 🎉 Sự kiện / ⚙️ Tùy chỉnh), chọn cách chấm điểm (late fusion hoặc mô hình AI), kéo trọng số và thời lượng.
-- Biểu đồ Plotly tương tác: S_audio, S_visual, S(t), các vùng được chọn.
-- Bảng mốc thời gian và **keyframe** của từng pha.
+- Thanh bên:
+  - Nguồn video: **Bộ Olympic Highlights** (20 video có nhãn, video giải London 2017 đánh dấu TEST), tải lên, hoặc
+    video trong `sample_data/`.
+  - Cách chấm điểm: **Mô hình AI (GBM)**, Chỉ hình ảnh, Chỉ âm thanh.
+  - Giữ lại bao nhiêu % thời lượng (mặc định 25%); mục *Nâng cao* chỉnh độ dài lấy trước / sau đỉnh, khoảng cách
+    tối thiểu giữa hai đỉnh (mặc định là cách cắt benchmark chọn bằng CV) và σ.
+- Video có nhãn: ô điểm **F1 theo frame, F1 theo lượt thi, AP**; biểu đồ có thêm hai làn **Nhãn** / **Đoạn chọn**
+  (xanh = trúng, cam = lượt thi bị bỏ sót, đỏ = đoạn chọn thừa); tab **So với nhãn** liệt kê từng lượt thi, IoU với
+  đoạn được chọn và cho xem cạnh nhau nhãn với đoạn chọn; tab **So sánh phương pháp** chấm Ngẫu nhiên / Chỉ âm thanh /
+  Chỉ hình ảnh / Mô hình AI trên chính video đó.
+- Biểu đồ Plotly tương tác: S(t), S_audio, S_visual; thanh kéo phóng to với video dài.
+- Bảng mốc thời gian và **keyframe** của từng đoạn.
 - Nút **Cắt & ghép**: xem trực tiếp và tải về `.mp4`.
 - Tab *Đặc trưng chi tiết*: RMS, flux, optical flow, histogram diff, các mốc cắt cảnh, **Mel-spectrogram**.
 
 Đặc trưng được cache theo nội dung file, nên khi kéo thanh trượt kết quả cập nhật tức thì.
 
-## 3. Tái lập kết quả đánh giá trên TVSum
+## 3. Tái lập kết quả đánh giá
 
-TVSum (Song et al., CVPR 2015) là benchmark Video Summarization được giới thiệu trong bài giảng của môn học. Dataset gồm 50 video
-thuộc 10 thể loại; mỗi video có 20 người chấm điểm quan trọng.
+Bộ dữ liệu **Olympic Highlights v1.1** (M. Rodrigo, C. Cuevas, N. García – ĐH Bách khoa Madrid), gán nhãn theo
+frame với ba loại: **Highlight** (một lượt thi, từ lúc chạy đà tới khi thấy kết quả), **Uncertainty** (dải dung sai 15 frame
+trước và 30 frame sau mỗi lượt) và **Not a highlight**.
 
-Tạo thư mục và tải dataset (~672 MB). Dataset chỉ dùng cho nghiên cứu phi thương mại, **không phân phối lại**.
+| Phần | Video | Nội dung |
+|---|---|---|
+| Huấn luyện, đánh giá chéo | 16 | 4 môn (nhảy cao, ném lao, nhảy xa, nhảy sào) × 4 video, các giải 2015–2025 trừ London 2017 |
+| Test | 4 | World Championships London 2017, mỗi môn 1 video (`high_jump_2`, `javelin_2`, `long_jump_3`, `pole_vault_2`) |
 
-**Windows** (chạy được ở cả CMD và PowerShell)
+Tổng cộng 20 video chung kết điền kinh, 10.2 giờ, 938 lượt thi. Đổi giải giữ lại làm test bằng `--test-competition`.
 
-```bat
-mkdir data\raw
-curl.exe -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
-```
+Metric, tính trên từng video rồi lấy trung bình:
 
-**Linux / macOS**
+- **P/R/F1 theo frame**: bỏ các frame Uncertainty (giao thức của Olympic Highlights).
+- **P/R/F1 theo lượt thi**: mỗi đoạn được chọn ghép với tối đa một lượt thi, đúng khi IoU thời gian ≥ 0.3. Giao thức
+  gốc còn yêu cầu đúng tên vận động viên; hệ thống không nhận diện người nên bỏ điều kiện này.
+- **AP theo frame** (nhóm bổ sung): đo thứ tự điểm S(t), không phụ thuộc thời lượng được chọn.
+
+Mỗi phương pháp chọn tổng thời lượng bằng tổng thời lượng các lượt thi thật của video.
+
+Đặt file `OlympicHighlights_v1.1.zip` vào `data/raw/`. Bộ dữ liệu chỉ có nhãn và link YouTube; video không được phân phối lại nên phải tải riêng (khoảng 10 giờ video, bản 360p):
 
 ```bash
-mkdir -p data/raw
-curl -L -o data/raw/tvsum50_ver_1_1.tgz https://people.csail.mit.edu/yalesong/tvsum/tvsum50_ver_1_1.tgz
-```
-
-Giải nén vào `data/tvsum50/` rồi chạy benchmark (khoảng 5 phút trên laptop 20 luồng, ghi đè `results/` và `models/`), giống nhau
-trên mọi hệ điều hành:
-
-```bash
-uv run python scripts/prepare_tvsum.py
+uv run --with yt-dlp python scripts/prepare_data.py --download
 uv run python scripts/run_benchmark.py
 ```
 
-Benchmark lặp lại 5-fold CV với 20 cách chia fold (đổi bằng `--repeats`). Ngoài bảng tổng hợp `tvsum_summary.csv`, thư mục
-`results/` có `tvsum_repeated_cv.csv` (điểm từng lần chia) và `tvsum_significance.csv` (so sánh theo cặp, p Wilcoxon).
+Chạy `prepare_data.py` không có `--download` thì chỉ giải nén. Benchmark ghi đè `results/` và `models/`; lặp lại 4-fold
+CV với 20 cách chia fold (đổi bằng `--repeats`). Thư mục `results/` có `olympic_cv_summary.csv`, `olympic_test_summary.csv`,
+điểm từng video, điểm từng lần chia fold (`olympic_repeated_cv.csv`) và so sánh theo cặp (`olympic_significance.csv`,
+p Wilcoxon).
 
-Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng preset *Sự kiện*:
+Số liệu trên video tổng hợp (báo cáo, mục 4.7) tạo lại bằng lệnh dưới, sau khi tạo video mẫu ở bước (d). Ngân sách
+bằng tổng thời lượng ground-truth; Audio-only đạt F1 1.000, Video-only 0.958, Multimodal Fusion (0.5/0.5) 1.000:
 
 ```bash
-uv run python scripts/evaluate_custom.py --preset event
+uv run python scripts/evaluate_custom.py
 ```
 
 Nhóm có thể đánh giá thêm trên **video tự gán nhãn** (ví dụ clip bóng đá thật): thêm `"ten_clip.mp4": [[start, end], ...]` vào
 `sample_data/ground_truth.json`, chép clip vào `sample_data/`, rồi chạy:
 
 ```bash
-uv run python scripts/evaluate_custom.py --preset football
+uv run python scripts/evaluate_custom.py
 ```
 
-Mỗi preset lưu vào file riêng: `results/custom_eval_<preset>.csv` và `results/figures/custom_eval_<preset>.png`.
+Kết quả lưu vào `results/custom_eval.csv` và `results/figures/custom_eval.png`.
 
 ## 4. Cấu trúc thư mục
 
@@ -173,44 +210,51 @@ CS232_VideoHighlight/
 ├── uv.lock                    # Phiên bản dependency đã khóa
 ├── .python-version            # Python mặc định (3.12)
 ├── src/
-│   ├── audio_analyzer.py      # Nhánh âm thanh: 16 kHz, RMS/dB, STFT, Spectral Flux, dải 1.5–4 kHz, Mel-spectrogram
-│   ├── video_analyzer.py      # Nhánh video: frame sampling, Optical Flow, HSV histogram SBD, ECR, keyframe
-│   ├── fusion_cutter.py       # Late fusion, chọn đỉnh, knapsack, FFmpeg cắt + fade + concat
-│   ├── learned_fusion.py      # Mô hình AI (Ridge / Gradient Boosting) học fusion từ nhãn người
-│   ├── evaluate.py            # P/R/F1/IoU, giao thức TVSum (F-score knapsack, Kendall τ, Spearman ρ)
-│   ├── pipeline.py            # Pipeline end-to-end, preset, cache, CLI
+│   ├── audio_analyzer.py      # [A] Nhánh âm thanh: 16 kHz, RMS/dB, STFT, Spectral Flux, dải 1.5–4 kHz, Mel-spectrogram
+│   ├── video_analyzer.py      # [B] Nhánh video: frame sampling, Optical Flow, HSV histogram SBD, ECR, keyframe
+│   ├── fusion_cutter.py       # [B] Late fusion, chọn theo ngân sách / đỉnh / knapsack, FFmpeg cắt + concat
+│   ├── learned_fusion.py      # [A] Mô hình AI (Ridge / Gradient Boosting) học fusion từ nhãn người
+│   ├── evaluate.py            # [A] P/R/F1/IoU, nhãn Olympic Highlights, tách test, F1 frame, F1 lượt thi, AP
+│   ├── pipeline.py            # Pipeline end-to-end, tham số chọn đoạn, cache, CLI
 │   ├── synthetic.py           # Sinh video giả lập có highlight biết trước (test/demo)
 │   └── utils.py               # FFmpeg/ffprobe, chuẩn hóa robust, làm mượt
 ├── scripts/
-│   ├── prepare_tvsum.py       # Giải nén TVSum
-│   ├── run_benchmark.py       # Benchmark TVSum + vẽ biểu đồ 300 DPI + huấn luyện mô hình cuối
+│   ├── prepare_data.py        # Giải nén nhãn Olympic Highlights, tải 20 video
+│   ├── run_benchmark.py       # CV 16 video, test London 2017 + biểu đồ 300 DPI + mô hình
 │   └── evaluate_custom.py     # Đánh giá trên video tự gán nhãn (ground_truth.json)
-├── tests/                     # 45 test (pytest)
-│   ├── test_pipeline.py       # 7 test end-to-end trên video tổng hợp
+├── tests/                     # 70 test (pytest)
+│   ├── test_pipeline.py       # 12 test end-to-end trên video tổng hợp, cắt theo ngân sách / theo đỉnh
 │   ├── test_regressions.py    # 12 test hồi quy: video ngắn, chọn đoạn, knapsack, CLI, web
-│   ├── test_readme_commands.py # 3 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model
-│   ├── test_robustness.py     # 15 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
-│   ├── test_evaluate.py       # 8 test: chia fold lặp lại, kiểm định theo cặp
+│   ├── test_readme_commands.py # 4 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model, cách cắt đã lưu
+│   ├── test_robustness.py     # 16 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
+│   ├── test_app.py            # 4 test Web Demo: video có nhãn, thiếu dữ liệu, video không tiếng, chọn video sau link
+│   ├── test_evaluate.py       # 22 test: đọc nhãn, tách test, F1 frame, F1 lượt thi, AP, chia fold, kiểm định
 │   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
 ├── results/                   # CSV + figures/ (biểu đồ cho báo cáo)
-├── docs/
+├── .docs/                     # Chỉ để ở máy, không đưa lên Git
 │   ├── BAO_CAO.md             # Báo cáo đồ án
 │   ├── VAN_DAP.md             # Hơn 40 câu hỏi ôn vấn đáp kèm đáp án
 │   └── PLAN_v1_goc.md         # Kế hoạch ban đầu (lưu lại để đối chiếu)
-└── sample_data/               # Video mẫu + ground_truth.json
+├── sample_data/               # Video mẫu + ground_truth.json (chỉ để ở máy, tạo bằng src.synthetic)
+└── Slide CS232/               # Slide bài giảng của môn (chỉ để ở máy, không đưa lên GitHub)
 ```
 
-## 5. Tài liệu tham khảo
+Slide thuyết trình (19 slide, có ghi chú cho người nói) nằm ở bản online:
+https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH — xuất được ra PDF/PowerPoint từ trang đó.
 
-- Slide bài giảng CS232 – Tính toán Đa phương tiện, ThS. Đỗ Văn Tiến, Trường ĐH Công nghệ Thông tin (UIT), ĐHQG TP.HCM.
-- Z.-N. Li, M. S. Drew, J. Liu, *Fundamentals of Multimedia*, Springer, 2014.
-- Y. Song et al., "TVSum: Summarizing Web Videos Using Titles," CVPR 2015.
-- M. Gygli et al., "Creating Summaries from User Videos," ECCV 2014.
-- K. Zhang et al., "Video Summarization with Long Short-Term Memory," ECCV 2016.
-- M. Otani et al., "Rethinking the Evaluation of Video Summaries," CVPR 2019.
+## 5. Phân công
+
+| | Thành viên A – Đặng Tuấn Thanh (24521617)<br>Âm thanh & Đánh giá | Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520896)<br>Video, Fusion & Demo |
+|---|---|---|
+| Code | `audio_analyzer.py`, `evaluate.py`, `learned_fusion.py`, `scripts/run_benchmark.py` | `video_analyzer.py`, `fusion_cutter.py`, `pipeline.py`, `app.py` |
+| Lý thuyết | Sampling 16 kHz, RMS/dB, STFT, Mel, Spectral Flux; F1 theo frame / lượt thi, AP, cross-validation | HSV, histogram, Bhattacharyya, ECR, Optical Flow; fusion, knapsack, FFmpeg/H.264 |
+
+## 6. Tài liệu tham khảo
+
+- Z.-N. Li, M. S. Drew, *Fundamentals of Multimedia*, Springer, 2014.
+- M. Rodrigo, C. Cuevas, N. García, "Automatic Sports Video Summarization with Identity-Aware Highlight Selection,"
+  Image and Vision Computing, đang phản biện (bộ dữ liệu Olympic Highlights v1.1).
 - G. Farnebäck, "Two-Frame Motion Estimation Based on Polynomial Expansion," SCIA 2003.
-- R. Zabih et al., "A Feature-Based Algorithm for Detecting and Classifying Scene Breaks," ACM MM 1995.
-- S. Dixon, "Onset Detection Revisited," DAFx 2006.
+- R. Zabih et al., "A Feature-Based Algorithm for Detecting and Classifying Scene Breaks," ACM MM 1995 (ECR).
 - B. McFee et al., "librosa: Audio and Music Signal Analysis in Python," SciPy 2015.
-- F. Pedregosa et al., "Scikit-learn: Machine Learning in Python," JMLR 2011.

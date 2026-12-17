@@ -1,0 +1,19 @@
+a,b,metric,diff,ci_low,ci_high,p_value,wins,n,split_wins
+Video-only (heuristic),Random,ap,0.10287,0.0635507,0.145414,6.10352e-05,15,16,
+Video-only (heuristic),Random,f1,0.115079,0.0722678,0.156608,0.000305176,14,16,
+Video-only (heuristic),Random,ev_f1,0.159691,0.0747475,0.252401,0.00418091,13,16,
+Audio-only (heuristic),Random,ap,-0.00577264,-0.0269306,0.0162617,0.596588,7,16,
+Audio-only (heuristic),Random,f1,-0.0144991,-0.0457908,0.0186523,0.375458,7,16,
+Audio-only (heuristic),Random,ev_f1,0.0727511,0.0321477,0.113426,0.00418091,12,16,
+Learned GBM – Audio+Video,Learned GBM – Video feats,ap,-0.00495751,-0.0169072,0.00602432,0.668549,8,16,2
+Learned GBM – Audio+Video,Learned GBM – Video feats,f1,-0.00335856,-0.0131414,0.00623325,0.596588,8,16,2
+Learned GBM – Audio+Video,Learned GBM – Video feats,ev_f1,-0.0112474,-0.0240729,0.0012517,0.12973,6,16,3
+Learned GBM – Audio+Video,Learned GBM – Audio feats,ap,0.256509,0.210864,0.305803,3.05176e-05,16,16,20
+Learned GBM – Audio+Video,Learned GBM – Audio feats,f1,0.21597,0.185293,0.250141,3.05176e-05,16,16,20
+Learned GBM – Audio+Video,Learned GBM – Audio feats,ev_f1,0.257473,0.204722,0.307404,3.05176e-05,16,16,20
+Learned Ridge – Audio+Video,Learned Ridge – Video feats,ap,-0.000514848,-0.00935456,0.00735783,0.632172,8,16,8
+Learned Ridge – Audio+Video,Learned Ridge – Video feats,f1,-0.00158167,-0.0130042,0.00933409,0.97995,9,16,7
+Learned Ridge – Audio+Video,Learned Ridge – Video feats,ev_f1,0.00726744,-0.00843291,0.0230153,0.528168,8,16,15
+Learned GBM – Audio+Video,Fusion w tuned (heuristic),ap,0.211363,0.156447,0.262708,9.15527e-05,15,16,20
+Learned GBM – Audio+Video,Fusion w tuned (heuristic),f1,0.16114,0.112471,0.206857,0.000152588,14,16,20
+Learned GBM – Audio+Video,Fusion w tuned (heuristic),ev_f1,0.172844,0.102947,0.240077,0.00131226,12,16,20

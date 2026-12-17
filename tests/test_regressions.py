@@ -90,18 +90,18 @@ def open_app(tmp_path, video) -> AppTest:
     return app.run()
 
 
-def test_app_hides_render_after_segments_change(tmp_path):
-    app = open_app(tmp_path, ROOT / "sample_data" / "synthetic_demo.mp4")
+def test_app_hides_render_after_segments_change(demo_video, tmp_path):
+    app = open_app(tmp_path, demo_video)
     next(b for b in app.button if "Cắt & ghép" in b.label).click().run()
     assert len(app.success) == 1
 
-    target = next(s for s in app.sidebar.slider if "mục tiêu" in s.label)
-    target.set_value(10).run()
+    keep = next(s for s in app.sidebar.slider if "Giữ lại" in s.label)
+    keep.set_value(10).run()
     assert not app.exception
     assert len(app.success) == 0
     assert any("đã thay đổi" in i.value for i in app.info)
 
-    next(s for s in app.sidebar.slider if "mục tiêu" in s.label).set_value(90).run()
+    next(s for s in app.sidebar.slider if "Giữ lại" in s.label).set_value(25).run()
     assert len(app.success) == 1                         # quay lại đúng cấu hình đã xuất
 
 

@@ -1,13 +1,13 @@
 """Learned Fusion – mô hình AI học cách kết hợp đặc trưng Âm thanh + Hình ảnh.
 
 Thay vì đặt tay trọng số w_a, w_v, ta học một hàm f: x(t) -> độ quan trọng(t) từ nhãn của con người
-(TVSum: 20 người chấm / video). Đây là "early fusion" ở mức đặc trưng (feature-level fusion),
+(Olympic Highlights: lượt thi được gán nhãn theo frame). Đây là "early fusion" ở mức đặc trưng (feature-level fusion),
 đối chiếu với "late fusion" ở mức điểm số của `fusion_cutter.fuse_scores`.
 
 Mô hình (đều chạy CPU, huấn luyện vài giây):
   - Ridge Regression: tuyến tính, hệ số đọc được -> giải thích được "đặc trưng nào quan trọng".
   - HistGradientBoosting: cây quyết định tăng cường, học được tương tác phi tuyến giữa 2 modality.
-Nhãn: thứ hạng (percentile) điểm trung bình của 20 người trong từng video (`make_target`).
+Nhãn: 1 nếu bước 0.5 s nằm trong lượt thi (Highlight), 0 nếu không; bước thuộc dải Uncertainty không dùng để học.
 
 Liên hệ Mục tiêu 3 của môn học: "Tích hợp các dạng dữ liệu vào việc xây dựng các mô hình AI".
 """
@@ -58,20 +58,9 @@ def make_model(kind: str = "gbm", seed: int = 0):
 
     if kind == "ridge":
         return make_pipeline(StandardScaler(), Ridge(alpha=10.0))
-    # Regularize mạnh (lá >= 200 mẫu, sâu 3): chỉ 50 video -> tránh học thuộc nhiễu của từng video.
-    # Siêu tham số chọn bằng 5-fold CV trên TVSum (xem báo cáo, mục 4).
+    # Regularize mạnh (lá >= 200 mẫu, sâu 3): chỉ 20 video huấn luyện -> tránh học thuộc nhiễu của từng video.
     return HistGradientBoostingRegressor(max_iter=150, max_depth=3, learning_rate=0.05,
                                          min_samples_leaf=200, random_state=seed)
-
-
-def make_target(mean_user_score: np.ndarray) -> np.ndarray:
-    """Nhãn huấn luyện: thứ hạng (percentile) của điểm trung bình 20 người trong từng video.
-
-    Dùng thứ hạng thay vì giá trị tuyệt đối vì mỗi video/người chấm dùng thang 1–5 khác nhau;
-    điều ta cần là *đoạn nào quan trọng hơn đoạn nào* trong cùng video.
-    """
-    from scipy.stats import rankdata
-    return rankdata(mean_user_score) / len(mean_user_score)
 
 
 def predict_score(model, X: np.ndarray, hop_s: float, sigma_s: float = 1.5) -> np.ndarray:

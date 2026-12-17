@@ -1,8 +1,16 @@
 # CS232 – Tính toán Đa phương tiện (UIT): Kế hoạch & Ghi chú Đồ án (v2)
 
-> **Đọc file này đầu tiên.** Bản kế hoạch gốc (v1) được lưu ở [docs/PLAN_v1_goc.md](docs/PLAN_v1_goc.md).
+> **Đọc file này đầu tiên.** Bản kế hoạch gốc (v1) được lưu ở [.docs/PLAN_v1_goc.md](.docs/PLAN_v1_goc.md).
 > Trạng thái hiện tại: **toàn bộ code, đánh giá, demo, báo cáo nháp, bộ câu hỏi vấn đáp đã xong.** Phần còn lại cho
 > nhóm làm nằm ở mục 5 (*Việc còn lại*).
+>
+> **Cập nhật 2026-12-17:** benchmark TVSum đã được thay bằng **Olympic Highlights**: 16 video huấn luyện và CV,
+> 4 video giải London 2017 làm test (SportCLIP thử rồi bỏ vì cách quay khác hẳn), metric F1 theo frame, F1 theo lượt thi và AP. Các mục nhắc tới TVSum bên dưới là lịch sử của bản v2;
+> cách chạy hiện tại xem README mục 3. Báo cáo và câu hỏi vấn đáp trong `.docs/` cần cập nhật số liệu mới.
+>
+> **Bỏ preset (2026-12-17):** app, CLI và `evaluate_custom.py` chọn đoạn như benchmark (giữ 25% thời lượng, nối đoạn
+> < 2 s). Web Demo lấy bộ Olympic làm trung tâm: video có nhãn hiện điểm F1/AP và tab so sánh phương pháp. Mục 4.7
+> của báo cáo cần số mới: Audio-only F1 1.000, Video-only 0.958, Fusion 1.000 (`results/custom_eval.csv`).
 
 ---
 
@@ -36,7 +44,7 @@
 
 ## 3. Kiến trúc & file
 
-Xem [README.md](README.md) (cấu trúc thư mục, lệnh chạy) và [docs/BAO_CAO.md](docs/BAO_CAO.md) (chi tiết thuật toán).
+Xem [README.md](README.md) (cấu trúc thư mục, lệnh chạy) và [.docs/BAO_CAO.md](.docs/BAO_CAO.md) (chi tiết thuật toán).
 
 ```
 Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · Spectral Flux · năng lượng 1.5–4 kHz ─► S_audio ─┐
@@ -50,18 +58,18 @@ Video ─► FFmpeg ─┬─► 16 kHz mono ─► RMS(dB) · loud-contrast · 
 | | **Thành viên A – Đặng Tuấn Thanh (24521617)** | **Thành viên B – Đỗ Ngọc Tuấn Kiệt (24520896)** |
 |---|---|---|
 | Code phụ trách (phải đọc hiểu từng dòng) | `src/audio_analyzer.py`, `src/evaluate.py`, `src/learned_fusion.py`, `scripts/run_benchmark.py`, `scripts/evaluate_custom.py` | `src/video_analyzer.py`, `src/fusion_cutter.py`, `src/pipeline.py`, `app.py`, `src/synthetic.py`, `tests/` |
-| Lý thuyết vấn đáp | Câu 6–14, 30–36 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) | Câu 15–29 trong [docs/VAN_DAP.md](docs/VAN_DAP.md) |
+| Lý thuyết vấn đáp | Câu 6–14, 30–36 trong [.docs/VAN_DAP.md](.docs/VAN_DAP.md) | Câu 15–29 trong [.docs/VAN_DAP.md](.docs/VAN_DAP.md) |
 | Thuyết trình | Slide bài toán, nhánh âm thanh, thực nghiệm | Slide nhánh video, fusion, demo trực tiếp |
 | Cả hai | Câu 1–5, 37–40 | |
 
 ## 5. Việc còn lại cho nhóm (checklist)
 
-- [x] **Điền họ tên + MSSV** vào trang đầu [docs/BAO_CAO.md](docs/BAO_CAO.md) và slide.
+- [x] **Điền họ tên + MSSV** vào trang đầu [.docs/BAO_CAO.md](.docs/BAO_CAO.md) và slide.
 - [x] Slide thuyết trình (19 slide, có ghi chú người nói): https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH —
       điền tên/MSSV/GVHD ở slide 1 và 18, xuất PDF/PPTX nếu cần nộp.
 - [ ] Bạn còn lại: đọc README → `uv sync --locked` → `uv run pytest tests -v` → `uv run streamlit run app.py`, chạy thử trên máy mình.
 - [ ] **Chuẩn bị 1–2 clip demo thật** (bóng đá / esports 5–15 phút) cho buổi vấn đáp. Nên chạy trước 1 lần cho có cache. Nếu muốn có số liệu riêng cho clip đó: gán nhãn mốc highlight vào `sample_data/ground_truth.json` rồi chạy
-      `uv run python scripts/evaluate_custom.py --preset football`.
+      `uv run python scripts/evaluate_custom.py`.
 - [ ] Đọc lại báo cáo, chỉnh văn phong; xuất Word/PDF nếu thầy yêu cầu nộp file.
 - [ ] Mỗi người ôn phần vấn đáp của mình; tập demo (mở web → chọn video → phân tích → kéo slider → xuất video).
 - [x] Khởi tạo git & đẩy lên GitHub. `.gitignore` đã loại `.venv`, `.cache`, `outputs`, `data/` (TVSum
