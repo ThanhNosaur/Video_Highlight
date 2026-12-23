@@ -34,6 +34,7 @@ C_HIT, C_MISS, C_EXTRA = "#00a67e", "#f0a202", "#d64545"     # so với nhãn: t
 UPLOAD_DIR = ROOT / ".cache" / "uploads"
 OUT_DIR = ROOT / "outputs"
 OLYMPIC_DIR = ROOT / "data" / "olympic_highlights"
+DEMO_VIDEO = "javelin_2"  # video test chọn sẵn khi mở web
 VIDEO_EXT = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v"}
 SRC_OLYMPIC, SRC_UPLOAD, SRC_LOCAL = "Bộ Olympic Highlights", "Tải lên", "Có sẵn trong máy"
 AI, VIDEO_ONLY, AUDIO_ONLY = "Mô hình AI (GBM)", "Chỉ hình ảnh", "Chỉ âm thanh"
@@ -145,6 +146,8 @@ if src_mode == SRC_OLYMPIC:
     linked = str((ROOT / st.query_params.get("video", "")).resolve())
     if linked in keys:      # mở từ link -> chọn sẵn đúng video; chọn tay sẽ bỏ link nên không bị ghi đè lại
         st.session_state["olympic_video"] = linked
+    elif "olympic_video" not in st.session_state:      # lần đầu mở: chọn sẵn video dùng để demo
+        st.session_state["olympic_video"] = next((k for k in keys if olympic[k].video_id == DEMO_VIDEO), keys[0])
     video_path = st.sidebar.selectbox("Video", keys, key="olympic_video",      # key cố định: lựa chọn không bị mất
                                       format_func=lambda k: olympic_label(olympic[k]), on_change=drop_video_link)
     st.sidebar.caption(f"TEST = giải {TEST_COMPETITION}, không dùng khi huấn luyện mô hình.")

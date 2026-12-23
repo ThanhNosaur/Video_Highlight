@@ -87,3 +87,21 @@ def test_picking_olympic_video_after_link_keeps_the_choice(tmp_path, demo_video,
     video.select_index(next(i for i, k in enumerate(video.options) if "long_jump_8" in k)).run()
     assert not app.exception
     assert next(m for m in app.metric if m.label == "Thời lượng").value == "00:10.0"
+
+
+def test_demo_video_is_selected_by_default(tmp_path, demo_video, silent_video):
+    """Mở web là thấy sẵn javelin_2 (video dùng để demo), dù high_jump_2 đứng trước trong danh sách."""
+    app = make_app(tmp_path, demo_video)
+    root = tmp_path / "data" / "olympic_highlights"
+    for sport, vid in (("High Jump", "high_jump_2"), ("Javelin", "javelin_2")):
+        (root / sport).mkdir()
+        shutil.copy(silent_video, root / "videos" / f"{vid}.mp4")
+        (root / sport / f"{vid}.csv").write_text(
+            "Event type,First frame,Last frame,Num. frames,Identity\nHighlight,0,99,100,X\n", encoding="utf-8")
+        with open(root / "videos.csv", "a", encoding="utf-8") as f:
+            f.write(f"{sport},{vid}.csv,https://x,World Championships London 2017,25,250,10.0\n")
+    app.run()
+    assert not app.exception
+    video = next(s for s in app.sidebar.selectbox if s.label == "Video")
+    assert "high_jump_2" in video.options[0]
+    assert "javelin_2" in video.value

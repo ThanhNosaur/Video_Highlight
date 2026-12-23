@@ -41,7 +41,8 @@ Tập test chỉ chấm một lần, với mô hình huấn luyện trên cả 1
 Cách cắt S(t) thành đoạn cũng chọn bằng CV trên 16 video huấn luyện (`results/olympic_cut_sweep.csv`), giữa hai họ:
 top-k (lấy các bước điểm cao nhất, nối khoảng hở, bỏ đoạn ngắn) và **cắt theo đỉnh** (lấy đỉnh cao nhất trước, mỗi
 đỉnh một cửa sổ cố định). Kết quả: **cắt theo đỉnh, lấy 7 s trước và 4 s sau đỉnh, hai đỉnh cách nhau ≥ 10 s**.
-Đỉnh của S(t) thường rơi vào cuối lượt thi (tiếp đất, hiện kết quả) nên cửa sổ lệch về trước để lấy cả đoạn chạy đà.
+Vị trí đỉnh của S(t) khác nhau theo môn: trên tập test, đỉnh gần cuối lượt thi ở ném lao và nhảy sào, khoảng giữa ở nhảy
+xa, gần đầu ở nhảy cao. Cửa sổ chung này là mức thỏa hiệp cho cả 4 môn.
 
 - Cách cắt chỉ ảnh hưởng F1 theo lượt thi. F1 theo frame chấm mask top-k cùng ngân sách, AP chấm thứ tự điểm.
 - CV lồng (mỗi họ chọn tham số trên 3 fold, chấm fold còn lại; `results/olympic_cut_nested_cv.csv`): cắt theo đỉnh
@@ -51,9 +52,11 @@ top-k (lấy các bước điểm cao nhất, nối khoảng hở, bỏ đoạn 
   (với top-k chỉ 0.002). So sánh vì vậy nên dựa trên khoảng cách tới Ngẫu nhiên, không dựa trên con số tuyệt đối.
 
 - Mô hình học (GBM) vượt rõ heuristic: CV AP 0.59 so với 0.38 (thắng 15/16 video, Wilcoxon p < 10⁻³). Trên tập test
-  khoảng cách giữ nguyên (AP 0.55 so với 0.37), GBM thắng heuristic ở cả 4 video.
-- Âm thanh gần như không giúp ích trên điền kinh: chỉ âm thanh ngang ngẫu nhiên (p ≈ 0.6), và thêm âm thanh vào GBM
-  không tăng điểm (CV AP −0.005, p = 0.67).
+  khoảng cách giữ nguyên (AP 0.55 so với 0.37), GBM có AP cao hơn heuristic ở cả 4 video. Riêng nhảy sào,
+  F1 lượt thi của GBM lại thấp hơn (0.475 so với 0.578).
+- Âm thanh có thông tin yếu và không bổ sung cho hình ảnh trên điền kinh: heuristic âm thanh ngang ngẫu nhiên (p ≈ 0.6),
+  GBM chỉ âm thanh hơn ngẫu nhiên một chút (CV AP 0.337 so với 0.279, p < 0.001), nhưng thêm âm thanh vào GBM không tăng
+  điểm (CV AP −0.005, p = 0.67).
 - Điểm test thấp hơn CV một chút, trong phạm vi dao động giữa các video. Nhảy cao khó nhất (test AP 0.32), ném lao
   dễ nhất (0.82). Tập test chỉ có 4 video nên dùng để xác nhận, còn so sánh thống kê dựa trên CV.
 - Chi tiết: [results/](results/) và biểu đồ trong `results/figures/`.
@@ -222,12 +225,12 @@ CS232_VideoHighlight/
 │   ├── prepare_data.py        # Giải nén nhãn Olympic Highlights, tải 20 video
 │   ├── run_benchmark.py       # CV 16 video, test London 2017 + biểu đồ 300 DPI + mô hình
 │   └── evaluate_custom.py     # Đánh giá trên video tự gán nhãn (ground_truth.json)
-├── tests/                     # 70 test (pytest)
+├── tests/                     # 71 test (pytest)
 │   ├── test_pipeline.py       # 12 test end-to-end trên video tổng hợp, cắt theo ngân sách / theo đỉnh
 │   ├── test_regressions.py    # 12 test hồi quy: video ngắn, chọn đoạn, knapsack, CLI, web
 │   ├── test_readme_commands.py # 4 test: lệnh tạo video mẫu, lệnh đánh giá, phiên bản model, cách cắt đã lưu
 │   ├── test_robustness.py     # 16 test: cache hỏng, video hỏng/cụt, upload trùng tên, link ?video=
-│   ├── test_app.py            # 4 test Web Demo: video có nhãn, thiếu dữ liệu, video không tiếng, chọn video sau link
+│   ├── test_app.py            # 5 test Web Demo: video chọn sẵn, video có nhãn, thiếu dữ liệu, video không tiếng, chọn video sau link
 │   ├── test_evaluate.py       # 22 test: đọc nhãn, tách test, F1 frame, F1 lượt thi, AP, chia fold, kiểm định
 │   └── conftest.py            # Cache riêng cho từng test
 ├── models/learned_fusion.joblib
@@ -240,8 +243,7 @@ CS232_VideoHighlight/
 └── Slide CS232/               # Slide bài giảng của môn (chỉ để ở máy, không đưa lên GitHub)
 ```
 
-Slide thuyết trình (19 slide, có ghi chú cho người nói) nằm ở bản online:
-https://claude.ai/artifact/F7Yswo84KQmWnziFFVmaAH — xuất được ra PDF/PowerPoint từ trang đó.
+Slide thuyết trình (19 slide, LaTeX Beamer) được lưu riêng ở máy của nhóm, không đưa lên Git.
 
 ## 5. Phân công
 
