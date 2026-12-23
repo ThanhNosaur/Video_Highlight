@@ -116,6 +116,7 @@ class SportVideo:
     fps: float                              # fps gốc mà chỉ số frame trong nhãn dựa vào
     events: list[tuple[int, int, int]]      # (HL | NHL | UN, frame đầu, frame cuối)
     competition: str = ""                   # giải đấu (vd: "World Championships London 2017")
+    sex: str = ""                           # "M" | "W" (nội dung nam / nữ), rỗng nếu videos.csv không ghi
 
     @property
     def n_frames(self) -> int:
@@ -163,7 +164,7 @@ def load_olympic(root: str | Path) -> list[SportVideo]:
             vid = Path(row["ground_truth_file"]).stem
             videos.append(SportVideo(video_id=vid, sport=row["sport"], path=root / "videos" / f"{vid}.mp4",
                                      fps=float(row["fps"]), events=load_annotation_csv(gt),
-                                     competition=row.get("competition", "")))
+                                     competition=row.get("competition", ""), sex=row.get("sex", "")))
     videos.sort(key=lambda v: (v.sport, v.video_id))
     return videos
 

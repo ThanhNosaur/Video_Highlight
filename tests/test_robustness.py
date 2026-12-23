@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from conftest import duration_shown, keep_slider, press, video_box
 from src import pipeline
 from src.pipeline import ROOT, HighlightParams, analyze, file_fingerprint, main, select_highlights
 from src.synthetic import make_synthetic_video
@@ -97,15 +98,13 @@ def start_app(tmp_path, videos=(), link=None) -> AppTest:
     return app.run()
 
 
-def duration_shown(app) -> str:
-    return next(m.value for m in app.metric if m.label == "Thời lượng")
-
-
 def test_uploads_with_same_name_and_size_stay_separate(tmp_path, clips):
     a, b = (c.read_bytes() for c in clips)
     size = max(len(a), len(b))                              # đệm cho bằng kích thước; MP4 bỏ qua phần đệm
     app = start_app(tmp_path)
-    for data, expected in ((a, "00:08.0"), (b, "00:12.0"), (a, "00:08.0")):
+    for data, expected in ((a, "00:08"), (b, "00:12"), (a, "00:08")):
+        if not app.file_uploader:
+            press(app, "Đổi video")
         app.file_uploader[0].set_value(("clip.mp4", data.ljust(size, b"\0"), "video/mp4")).run()
         assert not app.exception
         assert duration_shown(app) == expected
@@ -114,13 +113,13 @@ def test_uploads_with_same_name_and_size_stay_separate(tmp_path, clips):
 
 def test_sidebar_choice_overrides_video_link(tmp_path, clips):
     app = start_app(tmp_path, clips, link="sample_data/b.mp4")
-    assert duration_shown(app) == "00:12.0"
-    next(s for s in app.sidebar.slider if "Giữ lại" in s.label).set_value(10).run()
-    assert duration_shown(app) == "00:12.0"                 # đổi tham số không làm mất video đang mở
-    next(r for r in app.sidebar.radio if r.label == "Nguồn video").set_value("Có sẵn trong máy").run()
-    next(s for s in app.sidebar.selectbox if s.label == "Video").select_index(0).run()
+    assert duration_shown(app) == "00:12"
+    keep_slider(app).set_value(10).run()
+    assert duration_shown(app) == "00:12"                 # đổi tham số không làm mất video đang mở
+    next(r for r in app.sidebar.selectbox if r.label == "Nguồn video").set_value("Video có sẵn").run()
+    video_box(app).select_index(0).run()
     assert not app.exception
-    assert duration_shown(app) == "00:08.0"
+    assert duration_shown(app) == "00:08"
 
 
 def test_app_warns_about_truncated_video(demo_video, tmp_path):

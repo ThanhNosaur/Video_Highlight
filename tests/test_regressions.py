@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from conftest import keep_slider, press
 from src.fusion_cutter import select_by_peaks
 from src.pipeline import ROOT, Analysis, HighlightParams, main, select_highlights
 from src.synthetic import make_synthetic_video
@@ -92,21 +93,20 @@ def open_app(tmp_path, video) -> AppTest:
 
 def test_app_hides_render_after_segments_change(demo_video, tmp_path):
     app = open_app(tmp_path, demo_video)
-    next(b for b in app.button if "Cắt & ghép" in b.label).click().run()
-    assert len(app.success) == 1
+    press(app, "Ghép")
+    assert len(app.get("download_button")) == 1
 
-    keep = next(s for s in app.sidebar.slider if "Giữ lại" in s.label)
-    keep.set_value(10).run()
+    keep_slider(app).set_value(10).run()
     assert not app.exception
-    assert len(app.success) == 0
+    assert len(app.get("download_button")) == 0
     assert any("đã thay đổi" in i.value for i in app.info)
 
-    next(s for s in app.sidebar.slider if "Giữ lại" in s.label).set_value(25).run()
-    assert len(app.success) == 1                         # quay lại đúng cấu hình đã xuất
+    keep_slider(app).set_value(25).run()
+    assert len(app.get("download_button")) == 1                         # quay lại đúng cấu hình đã xuất
 
 
 def test_app_explains_when_no_highlight(tmp_path, static_silent_video):
     app = open_app(tmp_path, static_silent_video)
     assert not app.exception
     assert any("Không tìm thấy đoạn highlight" in i.value for i in app.info)
-    assert next(m for m in app.metric if "nén" in m.label).value == "—"
+    assert next(b for b in app.button if b.label.startswith("Ghép")).disabled
